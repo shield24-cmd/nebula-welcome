@@ -47,7 +47,7 @@ def welcome_card():
     draw = ImageDraw.Draw(base)
     font_name = ImageFont.truetype(FONT_PATH, int(h * 0.048))
     font_val = ImageFont.truetype(FONT_PATH, int(h * 0.036))
-    font_date = ImageFont.truetype(FONT_PATH, int(h * 0.029))
+    font_date = ImageFont.truetype(FONT_PATH, int(h * 0.024))
 
     # اسم العضو في الشريط الأوسط أسفل TO NEBULA
     draw.text((int(w * 0.50), int(h * 0.678)), f"@{username}", fill="#FFFFFF", font=font_name, anchor="mm")
@@ -55,7 +55,7 @@ def welcome_card():
     # الخانات الثلاث السفلية
     draw.text((int(w * 0.235), int(h * 0.822)), username[:14], fill="#FFFFFF", font=font_val, anchor="mm")
     draw.text((int(w * 0.525), int(h * 0.822)), f"#{member_count}", fill="#FFFFFF", font=font_val, anchor="mm")
-    draw.multiline_text((int(w * 0.805), int(h * 0.820)), joined_text, fill="#FFFFFF", font=font_date, anchor="mm", align="center")
+    draw.multiline_text((int(w * 0.810), int(h * 0.840)), joined_text, fill="#FFFFFF", font=font_date, anchor="mm", align="center")
 
     output = BytesIO()
     base.save(output, format="PNG")
