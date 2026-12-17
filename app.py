@@ -98,19 +98,19 @@ def welcome_card():
         except Exception:
             pass
 
-    # 2. أحجام الخطوط مطابقة لتناسب Style 3 (Montserrat Bold)
+    # 2. أحجام الخطوط مطابقة لتناسب بطاقة SAM BOT
     name_text = username[:15]
-    if len(name_text) <= 9:
-        name_font_size = int(w * 0.044)
-    elif len(name_text) <= 12:
-        name_font_size = int(w * 0.038)
+    if len(name_text) <= 10:
+        name_font_size = int(w * 0.028)
+    elif len(name_text) <= 13:
+        name_font_size = int(w * 0.024)
     else:
-        name_font_size = int(w * 0.032)
+        name_font_size = int(w * 0.021)
 
     font_name = load_font(name_font_size)
-    font_count = load_font(int(w * 0.052))
-    font_date = load_font(int(w * 0.031))
-    font_time = load_font(int(w * 0.028))
+    font_count = load_font(int(w * 0.030))
+    font_date = load_font(int(w * 0.023))
+    font_time = load_font(int(w * 0.021))
 
     # اسم العضو: أبيض ناصع -> فضي لافندر + توهج بنفسجي ناعم
     draw_luxury_text(
@@ -121,7 +121,7 @@ def welcome_card():
         top_color=(255, 255, 255),
         bottom_color=(218, 206, 252),
         glow_color=(162, 118, 255, 135),
-        glow_radius=5,
+        glow_radius=3,
     )
 
     # رقم العضو: ذهبي شامبانيا غني (مطابق لـ Style 3)
@@ -133,30 +133,30 @@ def welcome_card():
         top_color=(255, 245, 204),
         bottom_color=(232, 186, 86),
         glow_color=(235, 185, 75, 150),
-        glow_radius=6,
+        glow_radius=4,
     )
 
     # تاريخ ووقت الانضمام: أبيض فضي واضح ومتوازن بسطرين
     if time_str:
         draw_luxury_text(
             base,
-            (int(w * 0.772), int(h * 0.840)),
+            (int(w * 0.772), int(h * 0.846)),
             date_str,
             font_date,
             top_color=(255, 255, 255),
             bottom_color=(218, 224, 240),
             glow_color=(160, 180, 240, 100),
-            glow_radius=4,
+            glow_radius=3,
         )
         draw_luxury_text(
             base,
-            (int(w * 0.772), int(h * 0.876)),
+            (int(w * 0.772), int(h * 0.871)),
             time_str,
             font_time,
             top_color=(248, 248, 255),
             bottom_color=(205, 212, 232),
             glow_color=(150, 170, 230, 95),
-            glow_radius=4,
+            glow_radius=3,
         )
     else:
         draw_luxury_text(
