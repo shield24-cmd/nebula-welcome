@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 
 import requests
 from flask import Flask, request, send_file
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 app = Flask(__name__)
 
@@ -22,6 +22,43 @@ def load_font(size):
         return ImageFont.load_default()
 
 
+def draw_luxury_text(base, pos, text, font, top_color, bottom_color, glow_color, glow_radius=5):
+    """رسم نص مطابق لـ Style 3: تدرّج معدني + ظل ناعم + توهج خفيف"""
+    x, y = pos
+
+    # طبقة الظل والتوهج
+    glow_layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    glow_draw = ImageDraw.Draw(glow_layer)
+    # ظل داكن خفيف لإبراز الحروف
+    glow_draw.text((x, y + 2), text, font=font, fill=(0, 0, 0, 210), anchor="mm")
+    # توهج لوني ناعم مطابق للستايل
+    glow_draw.text((x, y), text, font=font, fill=glow_color, anchor="mm")
+    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=glow_radius))
+    base.alpha_composite(glow_layer)
+
+    # إنشاء قناع النص للتدرّج العمودي
+    bbox = ImageDraw.Draw(base).textbbox((x, y), text, font=font, anchor="mm")
+    x1, y1, x2, y2 = bbox
+    tw, th = max(1, x2 - x1), max(1, y2 - y1)
+
+    mask = Image.new("L", (tw, th), 0)
+    mask_draw = ImageDraw.Draw(mask)
+    mask_draw.text((x - x1, y - y1), text, font=font, fill=255, anchor="mm")
+
+    # رسم التدرّج من الأعلى إلى الأسفل
+    grad = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    grad_draw = ImageDraw.Draw(grad)
+    for row in range(th):
+        t = row / max(1, th - 1)
+        r = int(top_color[0] * (1 - t) + bottom_color[0] * t)
+        g = int(top_color[1] * (1 - t) + bottom_color[1] * t)
+        b = int(top_color[2] * (1 - t) + bottom_color[2] * t)
+        grad_draw.line([(0, row), (tw, row)], fill=(r, g, b, 255))
+
+    grad.putalpha(mask)
+    base.alpha_composite(grad, (x1, y1))
+
+
 @app.route("/welcome")
 def welcome_card():
     avatar_url = request.args.get("avatar", "")
@@ -29,17 +66,19 @@ def welcome_card():
     member_count = request.args.get("count", "1")
     joined_ts = request.args.get("joined", "")
 
-    # تنسيق تاريخ ووقت الانضمام بتوقيت السعودية
+    # تنسيق التاريخ والوقت
     try:
         dt = datetime.fromtimestamp(int(joined_ts), tz=RIYADH_TZ)
-        joined_text = dt.strftime("%d/%m/%Y\n%I:%M %p")
+        date_str = dt.strftime("%d/%m/%Y")
+        time_str = dt.strftime("%I:%M %p")
     except Exception:
-        joined_text = "Just now"
+        date_str = "Just now"
+        time_str = ""
 
     base = Image.open(TEMPLATE_PATH).convert("RGBA")
     w, h = base.size
 
-    # 1. وضع صورة العضو داخل الحلقة اليسرى بدقة متناهية
+    # 1. وضع صورة العضو داخل الحلقة اليسرى
     if avatar_url:
         try:
             resp = requests.get(avatar_url, timeout=8)
@@ -59,47 +98,83 @@ def welcome_card():
         except Exception:
             pass
 
-    # 2. رسم النصوص داخل الخانات الثلاث السفلية بخط عريض وواضح ومتناسق
-    draw = ImageDraw.Draw(base)
-    
-    # حجم خط عريض وبارز لتسهيل القراءة
-    font_val = load_font(int(w * 0.038))
-    font_date = load_font(int(w * 0.027))
+    # 2. أحجام الخطوط مطابقة لتناسب Style 3 (Montserrat Bold)
+    name_text = username[:15]
+    if len(name_text) <= 9:
+        name_font_size = int(w * 0.044)
+    elif len(name_text) <= 12:
+        name_font_size = int(w * 0.038)
+    else:
+        name_font_size = int(w * 0.032)
 
-    # اسم العضو (MEMBER)
-    draw.text(
+    font_name = load_font(name_font_size)
+    font_count = load_font(int(w * 0.052))
+    font_date = load_font(int(w * 0.031))
+    font_time = load_font(int(w * 0.028))
+
+    # اسم العضو: أبيض ناصع -> فضي لافندر + توهج بنفسجي ناعم
+    draw_luxury_text(
+        base,
         (int(w * 0.232), int(h * 0.858)),
-        username[:14],
-        fill="#FFFFFF",
-        font=font_val,
-        anchor="mm",
+        name_text,
+        font_name,
+        top_color=(255, 255, 255),
+        bottom_color=(218, 206, 252),
+        glow_color=(162, 118, 255, 135),
+        glow_radius=5,
     )
 
-    # رقم العضو (MEMBER NUMBER)
-    draw.text(
+    # رقم العضو: ذهبي شامبانيا غني (مطابق لـ Style 3)
+    draw_luxury_text(
+        base,
         (int(w * 0.500), int(h * 0.858)),
         f"#{member_count}",
-        fill="#FFFFFF",
-        font=font_val,
-        anchor="mm",
+        font_count,
+        top_color=(255, 245, 204),
+        bottom_color=(232, 186, 86),
+        glow_color=(235, 185, 75, 150),
+        glow_radius=6,
     )
 
-    # تاريخ الانضمام (JOINED AT)
-    draw.multiline_text(
-        (int(w * 0.772), int(h * 0.856)),
-        joined_text,
-        fill="#FFFFFF",
-        font=font_date,
-        anchor="mm",
-        align="center",
-        spacing=int(h * 0.005),
-    )
+    # تاريخ ووقت الانضمام: أبيض فضي واضح ومتوازن بسطرين
+    if time_str:
+        draw_luxury_text(
+            base,
+            (int(w * 0.772), int(h * 0.840)),
+            date_str,
+            font_date,
+            top_color=(255, 255, 255),
+            bottom_color=(218, 224, 240),
+            glow_color=(160, 180, 240, 100),
+            glow_radius=4,
+        )
+        draw_luxury_text(
+            base,
+            (int(w * 0.772), int(h * 0.876)),
+            time_str,
+            font_time,
+            top_color=(248, 248, 255),
+            bottom_color=(205, 212, 232),
+            glow_color=(150, 170, 230, 95),
+            glow_radius=4,
+        )
+    else:
+        draw_luxury_text(
+            base,
+            (int(w * 0.772), int(h * 0.858)),
+            date_str,
+            font_date,
+            top_color=(255, 255, 255),
+            bottom_color=(218, 224, 240),
+            glow_color=(160, 180, 240, 100),
+            glow_radius=4,
+        )
 
-    # 3. حفظ وإرسال الصورة بجودة عالية مضغوطة
+    # 3. تصدير الصورة بأعلى وضوح
     base = base.convert("RGB")
     base.thumbnail((1080, 1080))
     output = BytesIO()
-    base.save(output, format="JPEG", quality=90, optimize=True)
+    base.save(output, format="JPEG", quality=94, optimize=True)
     output.seek(0)
     return send_file(output, mimetype="image/jpeg")
 
@@ -107,6 +182,11 @@ def welcome_card():
 @app.route("/")
 def home():
     return "NEBULA Welcome Card API is running."
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host="0.0.0.0", port=port)
 
 
 if __name__ == "__main__":
