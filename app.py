@@ -178,15 +178,126 @@ def welcome_card():
     output.seek(0)
     return send_file(output, mimetype="image/jpeg")
 
+@app.route("/levelup")
+def levelup_card():
+    avatar_url = request.args.get("avatar", "")
+    username = request.args.get("name", "Member")
+    level = request.args.get("level", "1")
 
+    # إزالة الرموز/الإيموجي التي لا يدعمها خط Montserrat لتجنّب المربعات الفارغة
+    clean_name = "".join(ch for ch in username if ord(ch) < 0x10000 and ch.isprintable()).strip()
+    if not clean_name:
+        clean_name = "Member"
+    clean_name = clean_name[:18]
+
+    # إنشاء بطاقة أفقية (800×240) بخلفية داكنة متدرّجة وإطار بنفسجي فاخر
+    w, h = 800, 240
+    base = Image.new("RGBA", (w, h), (15, 13, 28, 255))
+    draw = ImageDraw.Draw(base)
+
+    # تدرّج خفيف للخلفية
+    for y in range(h):
+        t = y / h
+        r = int(16 + t * 14)
+        g = int(12 + t * 8)
+        b = int(32 + t * 22)
+        draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
+
+    # إطار خارجي بحواف دائرية وتدرّج بنفسجي هادئ
+    draw.rounded_rectangle(
+        (6, 6, w - 6, h - 6),
+        radius=28,
+        outline=(158, 102, 255, 190),
+        width=3,
+    )
+
+    # 1. رسم صورة العضو دائرية على اليسار مع حلقة متوهّجة
+    avatar_size = 144
+    ax, ay = 52, (h - avatar_size) // 2
+
+    # حلقة التوهج خلف الصورة
+    ring_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ring_draw = ImageDraw.Draw(ring_layer)
+    ring_draw.ellipse(
+        (ax - 5, ay - 5, ax + avatar_size + 5, ay + avatar_size + 5),
+        outline=(180, 120, 255, 220),
+        width=6,
+    )
+    ring_layer = ring_layer.filter(ImageFilter.GaussianBlur(radius=6))
+    base.alpha_composite(ring_layer)
+    draw = ImageDraw.Draw(base)
+    draw.ellipse(
+        (ax - 3, ay - 3, ax + avatar_size + 3, ay + avatar_size + 3),
+        outline=(232, 196, 118, 220),
+        width=3,
+    )
+
+    if avatar_url:
+        try:
+            resp = requests.get(avatar_url, timeout=8)
+            resp.raise_for_status()
+            avatar = Image.open(BytesIO(resp.content)).convert("RGBA")
+            avatar = avatar.resize((avatar_size, avatar_size), Image.LANCZOS)
+
+            mask = Image.new("L", (avatar_size, avatar_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, avatar_size, avatar_size), fill=255)
+            base.paste(avatar, (ax, ay), mask)
+        except Exception:
+            pass
+
+    # 2. رسم النصوص بنفس ستايل Montserrat Bold الفاخر (Style 3)
+    font_title = load_font(44)
+    font_name = load_font(30)
+    font_level = load_font(28)
+
+    text_center_x = 505
+
+    # عنوان LEVEL UP! (أبيض إلى لافندر)
+    draw_luxury_text(
+        base,
+        (text_center_x, 76),
+        "LEVEL UP!",
+        font_title,
+        top_color=(255, 255, 255),
+        bottom_color=(200, 168, 255),
+        glow_color=(158, 102, 255, 140),
+        glow_radius=4,
+    )
+
+    # اسم العضو (أبيض ناصع إلى فضي)
+    draw_luxury_text(
+        base,
+        (text_center_x, 128),
+        clean_name,
+        font_name,
+        top_color=(255, 255, 255),
+        bottom_color=(220, 224, 240),
+        glow_color=(140, 120, 220, 100),
+        glow_radius=3,
+    )
+
+    # رقم المستوى (ذهبي شامبانيا مطابق لرقم العضو في بطاقة الترحيب)
+    draw_luxury_text(
+        base,
+        (text_center_x, 174),
+        f"You reached Level {level}",
+        font_level,
+        top_color=(255, 245, 204),
+        bottom_color=(232, 186, 86),
+        glow_color=(235, 185, 75, 130),
+        glow_radius=3,
+    )
+
+    # حفظ وإرسال الصورة
+    base = base.convert("RGB")
+    output = BytesIO()
+    base.save(output, format="JPEG", quality=94, optimize=True)
+    output.seek(0)
+    return send_file(output, mimetype="image/jpeg")
+    
 @app.route("/")
 def home():
     return "NEBULA Welcome Card API is running."
-
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8080))
-    app.run(host="0.0.0.0", port=port)
 
 
 if __name__ == "__main__":
