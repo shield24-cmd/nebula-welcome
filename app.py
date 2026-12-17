@@ -57,10 +57,12 @@ def welcome_card():
     draw.text((int(w * 0.525), int(h * 0.822)), f"#{member_count}", fill="#FFFFFF", font=font_val, anchor="mm")
     draw.multiline_text((int(w * 0.810), int(h * 0.840)), joined_text, fill="#FFFFFF", font=font_date, anchor="mm", align="center")
 
+    base = base.convert("RGB")
+    base.thumbnail((1280, 1280))
     output = BytesIO()
-    base.save(output, format="PNG")
+    base.save(output, format="JPEG", quality=88, optimize=True)
     output.seek(0)
-    return send_file(output, mimetype="image/png")
+    return send_file(output, mimetype="image/jpeg")
 
 @app.route("/")
 def home():
