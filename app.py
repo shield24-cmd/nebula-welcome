@@ -348,11 +348,11 @@ def levelup_card():
 def get_tier_info(level_int: int):
     """إرجاع اسم الفئة والنقاط المطلوبة للمستوى التالي"""
     if level_int < 10:
-        return "BRONZE", 5000
+        return "BRONZE", 500
     elif level_int < 20:
-        return "SILVER", 15000
+        return "SILVER", 1500
     else:
-        return "GOLD", 30000
+        return "GOLD", 3000
 
 
 @app.route("/rank")
