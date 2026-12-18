@@ -59,6 +59,34 @@ def draw_luxury_text(base, pos, text, font, top_color, bottom_color, glow_color,
     base.alpha_composite(grad, (x1, y1))
 
 
+def get_tier_colors(level_int: int):
+    """إرجاع ألوان الفئة (برونزي / فضي / ذهبي) كـ RGB وRGBA"""
+    if level_int < 10:      # الفئة البرونزية (1–9)
+        return {
+            "ring": (205, 127, 50, 235),
+            "ring_light": (243, 193, 141, 255),
+            "text_top": (255, 224, 184),
+            "text_bottom": (205, 127, 50),
+            "glow": (225, 145, 65, 175),
+        }
+    elif level_int < 20:    # الفئة الفضية (10–19)
+        return {
+            "ring": (148, 178, 218, 235),
+            "ring_light": (226, 238, 255, 255),
+            "text_top": (242, 248, 255),
+            "text_bottom": (152, 176, 212),
+            "glow": (110, 180, 255, 170),
+        }
+    else:                   # الفئة الذهبية (20+)
+        return {
+            "ring": (245, 185, 66, 240),
+            "ring_light": (255, 234, 160, 255),
+            "text_top": (255, 245, 204),
+            "text_bottom": (232, 186, 86),
+            "glow": (245, 185, 66, 185),
+        }
+
+
 @app.route("/welcome")
 def welcome_card():
     avatar_url = request.args.get("avatar", "")
@@ -178,123 +206,146 @@ def welcome_card():
     output.seek(0)
     return send_file(output, mimetype="image/jpeg")
 
+
 @app.route("/levelup")
 def levelup_card():
     avatar_url = request.args.get("avatar", "")
-    username = request.args.get("name", "Member")
-    level = request.args.get("level", "1")
+    raw_level = request.args.get("level", "1")
+    try:
+        level = int(raw_level)
+    except (ValueError, TypeError):
+        level = 1
 
-    # إزالة الرموز/الإيموجي التي لا يدعمها خط Montserrat لتجنّب المربعات الفارغة
-    clean_name = "".join(ch for ch in username if ord(ch) < 0x10000 and ch.isprintable()).strip()
-    if not clean_name:
-        clean_name = "Member"
-    clean_name = clean_name[:18]
+    tier = get_tier_colors(level)
 
-    # إنشاء بطاقة أفقية (800×240) بخلفية داكنة متدرّجة وإطار بنفسجي فاخر
-    w, h = 800, 240
-    base = Image.new("RGBA", (w, h), (15, 13, 28, 255))
+    # دقة مضاعفة (2x) لتنعيم الحواف والتوهج ثم تصغيرها للإخراج النهائي
+    SCALE = 2
+    W, H = 800 * SCALE, 260 * SCALE
+
+    # 1. خلفية كونية داكنة مع توهّج السديم (Nebula)
+    base = Image.new("RGBA", (W, H), (8, 5, 18, 255))
+
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((-60 * SCALE, -60 * SCALE, 380 * SCALE, 360 * SCALE), fill=(124, 58, 237, 80))
+    gd.ellipse((500 * SCALE, -80 * SCALE, 920 * SCALE, 340 * SCALE), fill=(139, 92, 246, 65))
+    gd.ellipse((260 * SCALE, 140 * SCALE, 660 * SCALE, 320 * SCALE), fill=(37, 99, 235, 50))
+    glow = glow.filter(ImageFilter.GaussianBlur(60 * SCALE))
+    base = Image.alpha_composite(base, glow)
+
     draw = ImageDraw.Draw(base)
 
-    # تدرّج خفيف للخلفية
-    for y in range(h):
-        t = y / h
-        r = int(16 + t * 14)
-        g = int(12 + t * 8)
-        b = int(32 + t * 22)
-        draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
-
-    # إطار خارجي بحواف دائرية وتدرّج بنفسجي هادئ
+    # 2. إطار خارجي وداخلي مزدوج لهوية Nebula
+    pad = 12 * SCALE
     draw.rounded_rectangle(
-        (6, 6, w - 6, h - 6),
-        radius=28,
-        outline=(158, 102, 255, 190),
-        width=3,
+        (pad, pad, W - pad, H - pad),
+        radius=26 * SCALE,
+        outline=(124, 58, 237, 145),
+        width=2 * SCALE,
+    )
+    draw.rounded_rectangle(
+        (pad + 6 * SCALE, pad + 6 * SCALE, W - pad - 6 * SCALE, H - pad - 6 * SCALE),
+        radius=20 * SCALE,
+        outline=(167, 139, 250, 50),
+        width=1 * SCALE,
     )
 
-    # 1. رسم صورة العضو دائرية على اليسار مع حلقة متوهّجة
-    avatar_size = 144
-    ax, ay = 52, (h - avatar_size) // 2
+    # 3. دائرة الصورة الرمزية مع هالة متوهّجة بلون الفئة
+    av_size = 152 * SCALE
+    av_x = 56 * SCALE
+    av_y = (H - av_size) // 2
 
-    # حلقة التوهج خلف الصورة
-    ring_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ring_draw = ImageDraw.Draw(ring_layer)
-    ring_draw.ellipse(
-        (ax - 5, ay - 5, ax + avatar_size + 5, ay + avatar_size + 5),
-        outline=(180, 120, 255, 220),
-        width=6,
+    av_glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    avg = ImageDraw.Draw(av_glow)
+    avg.ellipse(
+        (av_x - 10 * SCALE, av_y - 10 * SCALE, av_x + av_size + 10 * SCALE, av_y + av_size + 10 * SCALE),
+        outline=tier["ring"],
+        width=8 * SCALE,
     )
-    ring_layer = ring_layer.filter(ImageFilter.GaussianBlur(radius=6))
-    base.alpha_composite(ring_layer)
-    draw = ImageDraw.Draw(base)
-    draw.ellipse(
-        (ax - 3, ay - 3, ax + avatar_size + 3, ay + avatar_size + 3),
-        outline=(232, 196, 118, 220),
-        width=3,
-    )
+    av_glow = av_glow.filter(ImageFilter.GaussianBlur(12 * SCALE))
+    base = Image.alpha_composite(base, av_glow)
 
     if avatar_url:
         try:
             resp = requests.get(avatar_url, timeout=8)
             resp.raise_for_status()
             avatar = Image.open(BytesIO(resp.content)).convert("RGBA")
-            avatar = avatar.resize((avatar_size, avatar_size), Image.LANCZOS)
+            avatar = avatar.resize((av_size, av_size), Image.LANCZOS)
 
-            mask = Image.new("L", (avatar_size, avatar_size), 0)
-            ImageDraw.Draw(mask).ellipse((0, 0, avatar_size, avatar_size), fill=255)
-            base.paste(avatar, (ax, ay), mask)
+            mask = Image.new("L", (av_size, av_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, av_size, av_size), fill=255)
+            base.paste(avatar, (av_x, av_y), mask)
         except Exception:
             pass
 
-    # 2. رسم النصوص بنفس ستايل Montserrat Bold الفاخر (Style 3)
-    font_title = load_font(44)
-    font_name = load_font(30)
-    font_level = load_font(28)
+    draw = ImageDraw.Draw(base)
+    draw.ellipse(
+        (av_x - 4 * SCALE, av_y - 4 * SCALE, av_x + av_size + 4 * SCALE, av_y + av_size + 4 * SCALE),
+        outline=tier["ring_light"],
+        width=3 * SCALE,
+    )
 
-    text_center_x = 505
+    # خط فاصل رأسي مضيء بين الصورة والنصوص
+    sep_x = av_x + av_size + 44 * SCALE
+    draw.line((sep_x, 52 * SCALE, sep_x, H - 52 * SCALE), fill=(167, 139, 250, 85), width=2 * SCALE)
+    draw.line((sep_x, 82 * SCALE, sep_x, H - 82 * SCALE), fill=(147, 197, 253, 170), width=1 * SCALE)
 
-    # عنوان LEVEL UP! (أبيض إلى لافندر)
+    # 4. النصوص بالترتيب المطلوب مع خط المشروع الفاخر (Style 3)
+    font_title = load_font(44 * SCALE)
+    font_sub = load_font(20 * SCALE)
+    font_lvl = load_font(74 * SCALE)
+    font_brand = load_font(14 * SCALE)
+
+    text_cx = sep_x + (W - pad - sep_x) // 2
+
+    # السطر الأول: LEVEL UP!
     draw_luxury_text(
         base,
-        (text_center_x, 76),
+        (text_cx, 68 * SCALE),
         "LEVEL UP!",
         font_title,
         top_color=(255, 255, 255),
         bottom_color=(200, 168, 255),
-        glow_color=(158, 102, 255, 140),
-        glow_radius=4,
+        glow_color=(158, 102, 255, 165),
+        glow_radius=5 * SCALE,
     )
 
-    # اسم العضو (أبيض ناصع إلى فضي)
+    # السطر الثاني: YOU REACHED LEVEL
     draw_luxury_text(
         base,
-        (text_center_x, 128),
-        clean_name,
-        font_name,
-        top_color=(255, 255, 255),
-        bottom_color=(220, 224, 240),
-        glow_color=(140, 120, 220, 100),
-        glow_radius=3,
+        (text_cx, 118 * SCALE),
+        "YOU REACHED LEVEL",
+        font_sub,
+        top_color=(235, 228, 255),
+        bottom_color=(180, 165, 225),
+        glow_color=(140, 110, 235, 110),
+        glow_radius=3 * SCALE,
     )
 
-    # رقم المستوى (ذهبي شامبانيا مطابق لرقم العضو في بطاقة الترحيب)
+    # السطر الثالث: رقم المستوى وحده بحجم أكبر وتدرّج بلون الفئة
     draw_luxury_text(
         base,
-        (text_center_x, 174),
-        f"You reached Level {level}",
-        font_level,
-        top_color=(255, 245, 204),
-        bottom_color=(232, 186, 86),
-        glow_color=(235, 185, 75, 130),
-        glow_radius=3,
+        (text_cx, 180 * SCALE),
+        str(level),
+        font_lvl,
+        top_color=tier["text_top"],
+        bottom_color=tier["text_bottom"],
+        glow_color=tier["glow"],
+        glow_radius=6 * SCALE,
     )
 
-    # حفظ وإرسال الصورة
-    base = base.convert("RGB")
+    # توقيع NEBULA في الزاوية السفلية
+    draw = ImageDraw.Draw(base)
+    draw.text((W - 44 * SCALE, H - 36 * SCALE), "NEBULA", font=font_brand, fill=(167, 139, 250, 120), anchor="rm")
+
+    # تصغير الصورة للدقة النهائية بجودة عالية
+    final = base.resize((W // SCALE, H // SCALE), Image.LANCZOS)
     output = BytesIO()
-    base.save(output, format="JPEG", quality=94, optimize=True)
+    final.save(output, format="PNG", optimize=True)
     output.seek(0)
-    return send_file(output, mimetype="image/jpeg")
-    
+    return send_file(output, mimetype="image/png")
+
+
 @app.route("/")
 def home():
     return "NEBULA Welcome Card API is running."
