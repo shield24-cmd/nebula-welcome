@@ -465,7 +465,7 @@ def rank_card():
     # الاسم (أبيض إلى لافندر)
     draw_luxury_text(
         base,
-        (content_left + draw.textlength(clean_name, font=font_name) // 2, 82 * SCALE),
+        (int(content_left + draw.textlength(clean_name, font=font_name) // 2), 82 * SCALE),
         clean_name,
         font_name,
         top_color=(255, 255, 255),
@@ -486,7 +486,7 @@ def rank_card():
 
     # رقم المستوى يمين البطاقة
     lvl_str = str(level)
-    lvl_num_w = draw.textlength(lvl_str, font=font_lvl_num)
+    lvl_num_w = int(draw.textlength(lvl_str, font=font_lvl_num))
     lvl_x = content_right - (lvl_num_w // 2)
     draw_luxury_text(
         base,
