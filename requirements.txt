@@ -2,3 +2,7 @@ flask
 pillow
 requests
 gunicorn
+arabic-reshaper
+python-bidi
+APScheduler
+pytz
