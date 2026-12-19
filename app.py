@@ -614,7 +614,7 @@ def generate_and_send_quote(period):
         author_font = ImageFont.truetype(font_path, author_size)
 
         center_x = img.width // 2
-        center_y = int(img.height * 0.45)
+        center_y = int(img.height * 0.42)
 
         use_raqm = features.check("raqm")
         draw_dir = "rtl" if use_raqm else "ltr"
