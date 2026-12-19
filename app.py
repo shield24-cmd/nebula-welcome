@@ -392,4 +392,433 @@ def rank_card():
     SCALE = 2
     W, H = 820 * SCALE, 260 * SCALE
 
-    # 1. خلفية كونية داكنة مع
+    # 1. خلفية كونية داكنة مع توهّج السديم (مطابقة لبطاقة /levelup)
+    base = Image.new("RGBA", (W, H), (8, 5, 18, 255))
+
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((-60 * SCALE, -60 * SCALE, 380 * SCALE, 360 * SCALE), fill=(124, 58, 237, 80))
+    gd.ellipse((520 * SCALE, -80 * SCALE, 940 * SCALE, 340 * SCALE), fill=(139, 92, 246, 65))
+    gd.ellipse((260 * SCALE, 140 * SCALE, 680 * SCALE, 320 * SCALE), fill=(37, 99, 235, 50))
+    glow = glow.filter(ImageFilter.GaussianBlur(60 * SCALE))
+    base = Image.alpha_composite(base, glow)
+
+    draw = ImageDraw.Draw(base)
+
+    # 2. الإطار المزدوج لهوية Nebula
+    pad = 12 * SCALE
+    draw.rounded_rectangle(
+        (pad, pad, W - pad, H - pad),
+        radius=26 * SCALE,
+        outline=(124, 58, 237, 145),
+        width=2 * SCALE,
+    )
+    draw.rounded_rectangle(
+        (pad + 6 * SCALE, pad + 6 * SCALE, W - pad - 6 * SCALE, H - pad - 6 * SCALE),
+        radius=20 * SCALE,
+        outline=(167, 139, 250, 50),
+        width=1 * SCALE,
+    )
+
+    # 3. الصورة الرمزية مع حلقة متوهجة بلون الفئة
+    av_size = 150 * SCALE
+    av_x = 52 * SCALE
+    av_y = (H - av_size) // 2
+
+    av_glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    avg = ImageDraw.Draw(av_glow)
+    avg.ellipse(
+        (av_x - 10 * SCALE, av_y - 10 * SCALE, av_x + av_size + 10 * SCALE, av_y + av_size + 10 * SCALE),
+        outline=tier["ring"],
+        width=8 * SCALE,
+    )
+    av_glow = av_glow.filter(ImageFilter.GaussianBlur(12 * SCALE))
+    base = Image.alpha_composite(base, av_glow)
+
+    if avatar_url:
+        try:
+            resp = requests.get(avatar_url, timeout=8)
+            resp.raise_for_status()
+            avatar = Image.open(BytesIO(resp.content)).convert("RGBA")
+            avatar = avatar.resize((av_size, av_size), Image.LANCZOS)
+            mask = Image.new("L", (av_size, av_size), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, av_size, av_size), fill=255)
+            base.paste(avatar, (av_x, av_y), mask)
+        except Exception:
+            pass
+
+    draw = ImageDraw.Draw(base)
+    draw.ellipse(
+        (av_x - 4 * SCALE, av_y - 4 * SCALE, av_x + av_size + 4 * SCALE, av_y + av_size + 4 * SCALE),
+        outline=tier["ring_light"],
+        width=3 * SCALE,
+    )
+
+    # خط فاصل رأسي ناعم
+    sep_x = av_x + av_size + 38 * SCALE
+    draw.line((sep_x, 52 * SCALE, sep_x, H - 52 * SCALE), fill=(167, 139, 250, 85), width=2 * SCALE)
+    draw.line((sep_x, 82 * SCALE, sep_x, H - 82 * SCALE), fill=(147, 197, 253, 170), width=1 * SCALE)
+
+    # إحداثيات منطقة النصوص وشريط التقدّم
+    content_left = sep_x + 36 * SCALE
+    content_right = W - 46 * SCALE
+    bar_w = content_right - content_left
+
+    # 4. النصوص العلوية: الاسم يساراً + المستوى والفئة يميناً
+    font_name = load_font(32 * SCALE)
+    font_tier = load_font(15 * SCALE)
+    font_lvl_label = load_font(16 * SCALE)
+    font_lvl_num = load_font(42 * SCALE)
+    font_xp = load_font(17 * SCALE)
+    font_brand = load_font(13 * SCALE)
+
+    # الاسم (أبيض إلى لافندر)
+    draw_luxury_text(
+        base,
+        (int(content_left + draw.textlength(clean_name, font=font_name) // 2), 82 * SCALE),
+        clean_name,
+        font_name,
+        top_color=(255, 255, 255),
+        bottom_color=(214, 200, 255),
+        glow_color=(158, 102, 255, 135),
+        glow_radius=4 * SCALE,
+    )
+
+    # شارة الفئة أسفل الاسم (BRONZE / SILVER / GOLD)
+    draw = ImageDraw.Draw(base)
+    draw.text(
+        (content_left + 2 * SCALE, 120 * SCALE),
+        f"{tier_name} TIER",
+        font=font_tier,
+        fill=tier["ring_light"],
+        anchor="lm",
+    )
+
+    # رقم المستوى يمين البطاقة
+    lvl_str = str(level)
+    lvl_num_w = int(draw.textlength(lvl_str, font=font_lvl_num))
+    lvl_x = content_right - (lvl_num_w // 2)
+    draw_luxury_text(
+        base,
+        (lvl_x, 86 * SCALE),
+        lvl_str,
+        font_lvl_num,
+        top_color=tier["text_top"],
+        bottom_color=tier["text_bottom"],
+        glow_color=tier["glow"],
+        glow_radius=5 * SCALE,
+    )
+    draw = ImageDraw.Draw(base)
+    draw.text(
+        (content_right - lvl_num_w - 12 * SCALE, 96 * SCALE),
+        "LEVEL",
+        font=font_lvl_label,
+        fill=(185, 175, 225, 220),
+        anchor="rm",
+    )
+
+    # 5. شريط تقدّم النقاط (XP Progress Bar)
+    bar_h = 22 * SCALE
+    bar_y1 = 158 * SCALE
+    bar_y2 = bar_y1 + bar_h
+    bar_r = bar_h // 2
+
+    # خلفية الشريط
+    draw.rounded_rectangle(
+        (content_left, bar_y1, content_right, bar_y2),
+        radius=bar_r,
+        fill=(28, 22, 50, 220),
+        outline=(167, 139, 250, 75),
+        width=1 * SCALE,
+    )
+
+    # الجزء المملوء مع توهّج خفيف
+    fill_w = int(bar_w * progress)
+    if fill_w > 0:
+        fill_w = max(fill_w, bar_h)
+        bar_glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        bgd = ImageDraw.Draw(bar_glow)
+        bgd.rounded_rectangle(
+            (content_left, bar_y1, content_left + fill_w, bar_y2),
+            radius=bar_r,
+            fill=tier["ring"],
+        )
+        bar_glow = bar_glow.filter(ImageFilter.GaussianBlur(7 * SCALE))
+        base = Image.alpha_composite(base, bar_glow)
+
+        draw = ImageDraw.Draw(base)
+        draw.rounded_rectangle(
+            (content_left, bar_y1, content_left + fill_w, bar_y2),
+            radius=bar_r,
+            fill=tier["ring_light"],
+        )
+
+    # نص النقاط أسفل الشريط (مثلاً: 1,250 / 5,000 XP)
+    xp_text = f"{xp:,} / {target_xp:,} XP"
+    pct_text = f"{int(progress * 100)}%"
+    draw.text((content_left, bar_y2 + 22 * SCALE), xp_text, font=font_xp, fill=(220, 212, 245, 235), anchor="lm")
+    draw.text((content_right, bar_y2 + 22 * SCALE), pct_text, font=font_xp, fill=tier["ring_light"], anchor="rm")
+
+    # توقيع NEBULA الصغير
+    draw.text((content_right, H - 30 * SCALE), "NEBULA", font=font_brand, fill=(167, 139, 250, 110), anchor="rm")
+
+    final = base.resize((W // SCALE, H // SCALE), Image.LANCZOS)
+    output = BytesIO()
+    final.save(output, format="PNG", optimize=True)
+    output.seek(0)
+    return send_file(output, mimetype="image/png")
+
+
+@app.route("/")
+def home():
+    return "NEBULA Welcome Card API is running."
+
+
+# --- إعدادات البانر الفلسفي اليومي ---
+PHILOSOPHY_WEBHOOK_URL = os.environ.get("PHILOSOPHY_WEBHOOK_URL")
+
+PHILOSOPHY_QUOTES = [
+    # الصباح (7:00 صباحاً)
+    {"time": "morning", "text": "سعادةُ حياتِك تعتمدُ على جودةِ أفكارِك", "author": "ماركوس أوريليوس"},
+    {"time": "morning", "text": "العقبةُ في الطريقِ تصبح هي الطريق", "author": "ماركوس أوريليوس"},
+    {"time": "morning", "text": "الصباحُ فرصةٌ جديدة لتكونَ سيدَ نفسك لا عبدَ عاداتِك", "author": "سينيكا"},
+    {"time": "morning", "text": "نحن نصبح ما نفكّر فيه معظم الوقت", "author": "إبيكتيتوس"},
+    {"time": "morning", "text": "ابدأ من حيث أنت، واستخدم ما تملك، وافعل ما تستطيع", "author": "آرثر آش"},
+    {"time": "morning", "text": "الجهلُ يدَّعي المعرفة، والحكمةُ تسأل وتتأمَّل", "author": "سقراط"},
+
+    # المساء (7:00 مساءً)
+    {"time": "evening", "text": "الحياة لا تُفهم إلا بالنظر إلى الوراء، لكنها تُعاش بالنظر إلى الأمام", "author": "سورين كيركغور"},
+    {"time": "evening", "text": "مَن عرف نفسه، كفاه ذلك عن تتبّع آراء الآخرين", "author": "سقراط"},
+    {"time": "evening", "text": "الصمتُ أحياناً هو أبلغُ إجابةٍ أمام صخب العالم", "author": "سينيكا"},
+    {"time": "evening", "text": "الحياةُ التي لا تخضع للتأمل والتمحيص، لا تستحق العيش", "author": "سقراط"},
+    {"time": "evening", "text": "أن تعيش هو أن تتألم، وأن تنجو هو أن تجد معنى في هذا الألم", "author": "فريدريش نيتشه"},
+    {"time": "evening", "text": "الوحدةُ ليست عزلة، بل هي مساحةٌ لاكتشاف الذات", "author": "أرتور شوبنهاور"},
+]
+
+
+def format_arabic_text(text):
+    return get_display(arabic_reshaper.reshape(text))
+
+
+def generate_and_send_quote(period):
+    if not PHILOSOPHY_WEBHOOK_URL:
+        print("[Error] PHILOSOPHY_WEBHOOK_URL not set!")
+        return
+
+    try:
+        with open("quotes.json", "r", encoding="utf-8") as f:
+            all_quotes = json.load(f)
+        day_of_year = datetime.now(RIYADH_TZ).timetuple().tm_yday
+        slot = 0 if period == "morning" else 1
+        chosen = all_quotes[(day_of_year * 2 + slot) % len(all_quotes)]
+
+        img = Image.open("philosophy_bg.jpeg").convert("RGBA")
+        draw = ImageDraw.Draw(img)
+
+        font_path = "arabic_font.ttf"
+        quote_size = max(46, int(img.width * 0.042))
+        author_size = max(38, int(img.width * 0.035))
+
+        quote_font = ImageFont.truetype(font_path, quote_size)
+        author_font = ImageFont.truetype(font_path, author_size)
+
+        center_x = img.width // 2
+        center_y = int(img.height * 0.42)
+
+        use_raqm = features.check("raqm")
+        draw_dir = "rtl" if use_raqm else "ltr"
+
+        # تقسيم المقولة إلى سطرين متناسقين
+        wrapped_lines = textwrap.wrap(chosen["text"], width=45)
+        line_spacing = int(quote_size * 0.5)
+
+        prepared_lines = []
+        line_heights = []
+        for line in wrapped_lines:
+            display_line = line if use_raqm else format_arabic_text(line)
+            bbox = draw.textbbox((0, 0), display_line, font=quote_font, direction=draw_dir)
+            prepared_lines.append((display_line, bbox[2] - bbox[0], bbox[3] - bbox[1]))
+            line_heights.append(bbox[3] - bbox[1])
+
+        total_height = sum(line_heights) + line_spacing * (len(prepared_lines) - 1)
+        current_y = center_y - total_height // 2
+
+        # رسم كل سطر مع ظل خفيف
+        for display_line, w, h in prepared_lines:
+            x = center_x - w // 2
+            draw.text((x + 2, current_y + 2), display_line, fill=(0, 0, 0, 180), font=quote_font, direction=draw_dir)
+            draw.text((x, current_y), display_line, fill=(255, 255, 255, 255), font=quote_font, direction=draw_dir)
+            current_y += h + line_spacing
+
+        # رسم اسم القائل
+        raw_author = f"— {chosen['author']}"
+        display_author = raw_author if use_raqm else format_arabic_text(raw_author)
+        author_bbox = draw.textbbox((0, 0), display_author, font=author_font, direction=draw_dir)
+        author_w = author_bbox[2] - author_bbox[0]
+        author_x = center_x - author_w // 2
+        author_y = int(img.height * 0.67)
+
+        draw.text((author_x + 3, author_y + 3), display_author, fill=(0, 0, 0, 220), font=author_font, direction=draw_dir)
+        draw.text((author_x, author_y), display_author, fill=(242, 214, 140, 255), font=author_font, direction=draw_dir)
+
+        output_path = "daily_quote.png"
+        img.convert("RGB").save(output_path, quality=95)
+
+        title_emoji = "✨ **حكمة الصباح**" if period == "morning" else "🌌 **تأملات المساء**"
+        with open(output_path, "rb") as f:
+            files = {"file": (output_path, f, "image/png")}
+            data = {"content": f"{title_emoji} | من حِكَم الفلاسفة في سيرفر **السدم**:"}
+            response = requests.post(PHILOSOPHY_WEBHOOK_URL, data=data, files=files)
+
+        print(f"[Success] Sent {period} quote (raqm={use_raqm}): {response.status_code}")
+    except Exception as e:
+        print(f"[Error] Failed to generate/send quote: {e}")
+
+
+@app.route("/test-philosophy")
+def test_philosophy():
+    generate_and_send_quote("evening")
+    return "تم إرسال مقولة تجريبية إلى قناة الفلسفة!"
+
+
+@app.route("/send-morning")
+def send_morning():
+    generate_and_send_quote("morning")
+    return "Morning quote sent!"
+
+
+@app.route("/send-evening")
+def send_evening():
+    generate_and_send_quote("evening")
+    return "Evening quote sent!"
+
+
+# --- إعدادات صورة اليوم الفلكية (NASA APOD) ---
+APOD_WEBHOOK_URL = os.environ.get("APOD_WEBHOOK_URL", "")
+NASA_API_KEY = os.environ.get("NASA_API_KEY", "DEMO_KEY")
+
+
+def fetch_apod_from_webpage():
+    headers = {"User-Agent": "Mozilla/5.0"}
+    page = requests.get("https://science.nasa.gov/apod/", headers=headers, timeout=20)
+    page.raise_for_status()
+    text = page.text
+
+    # استخراج المحتوى الرئيسي فقط (تجاهل القائمة العلوية والفوتر)
+    main_match = re.search(r"<main[^>]*>(.*?)</main>", text, re.DOTALL | re.IGNORECASE)
+    main_html = main_match.group(1) if main_match else text
+    clean = re.sub(r"<(script|style|header|nav)[^>]*>.*?</\1>", "", main_html, flags=re.DOTALL | re.IGNORECASE)
+
+    # العنوان: نتجاهل العنوان العام "Astronomy Picture of the Day"
+    title_en = "Astronomy Picture of the Day"
+    headings = re.findall(r"<h[1-4][^>]*>(.*?)</h[1-4]>", clean, flags=re.DOTALL | re.IGNORECASE)
+    for h in headings:
+        cleaned_h = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", h)).split())
+        if cleaned_h and "astronomy picture of the day" not in cleaned_h.lower():
+            title_en = cleaned_h
+            break
+
+    # الصورة: أول صورة فعلية داخل المحتوى الرئيسي (مع فك ترميز &amp;)
+    media_type = "image"
+    media_url = ""
+    imgs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', clean, re.IGNORECASE)
+    for src in imgs:
+        low = src.lower()
+        if any(skip in low for skip in ["svg", "logo", "icon", "badge"]):
+            continue
+        media_url = html.unescape(src)
+        break
+
+    # إذا لم توجد صورة، نبحث عن فيديو يوتيوب أو فيميو فقط
+    if not media_url:
+        iframes = re.findall(r'<iframe[^>]+src=["\']([^"\']+)["\']', clean, re.IGNORECASE)
+        for src in iframes:
+            if any(v in src.lower() for v in ["youtube.com", "youtu.be", "vimeo.com"]):
+                media_type = "video"
+                media_url = html.unescape(src)
+                break
+
+    # الشرح: الفقرة التي تبدأ بكلمة Explanation:
+    explanation_en = ""
+    paras = re.findall(r"<p[^>]*>(.*?)</p>", clean, flags=re.DOTALL | re.IGNORECASE)
+    for p in paras:
+        cleaned_p = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", p)).split())
+        if cleaned_p.lower().startswith("explanation:"):
+            explanation_en = re.sub(r"^explanation\s*:\s*", "", cleaned_p, flags=re.IGNORECASE).strip()
+            break
+
+    return {
+        "title": title_en,
+        "explanation": explanation_en,
+        "media_type": media_type,
+        "url": media_url,
+        "date": datetime.now(RIYADH_TZ).strftime("%Y-%m-%d"),
+        "copyright": "NASA / APOD"
+    }
+
+
+def send_nasa_apod():
+    if not APOD_WEBHOOK_URL:
+        return "APOD_WEBHOOK_URL not set!", 500
+
+    try:
+        from deep_translator import GoogleTranslator
+        translator = GoogleTranslator(source="en", target="ar")
+
+        # محاولة السحب من API ناسا أولاً، ثم التحويل للصفحة الرسمية عند التعطل
+        try:
+            resp = requests.get(
+                "https://api.nasa.gov/planetary/apod",
+                params={"api_key": NASA_API_KEY},
+                timeout=12
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as api_err:
+            print(f"[Info] NASA API unavailable, using official webpage fallback: {type(api_err).__name__}")
+            data = fetch_apod_from_webpage()
+
+        title_en = data.get("title", "Astronomy Picture of the Day")
+        explanation_en = data.get("explanation", "")
+        media_type = data.get("media_type", "image")
+        media_url = data.get("url") or data.get("hdurl", "")
+        date_str = data.get("date", "")
+        credit = data.get("copyright", "NASA / APOD").strip()
+
+        try:
+            title_ar = translator.translate(title_en)
+            explanation_ar = translator.translate(explanation_en[:4500]) if explanation_en else ""
+        except Exception:
+            title_ar = "صورة اليوم الفلكية"
+            explanation_ar = explanation_en[:1500]
+
+        embed = {
+            "title": f"{title_ar}\n{title_en}",
+            "description": explanation_ar[:3900],
+            "color": 0x4B2E83,
+            "footer": {"text": f"NASA APOD • {date_str} • {credit}"}
+        }
+
+        payload = {"embeds": [embed]}
+
+        if media_type == "image" and media_url:
+            embed["image"] = {"url": media_url}
+        elif media_type == "video" and media_url:
+            payload["content"] = f"🎬 **فيديو اليوم الفلكي:** {media_url}"
+
+        discord_resp = requests.post(APOD_WEBHOOK_URL, json=payload, timeout=20)
+        discord_resp.raise_for_status()
+        return f"APOD sent successfully! ({date_str})"
+    except Exception as e:
+        print(f"[Error] APOD failed: {type(e).__name__}: {e}")
+        return f"APOD Error ({type(e).__name__})", 500
+
+
+@app.route("/send-apod")
+def send_apod_route():
+    return send_nasa_apod()
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host="0.0.0.0", port=port)
