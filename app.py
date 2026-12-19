@@ -691,30 +691,41 @@ import html
 
 def fetch_apod_from_webpage():
     base_url = "https://apod.nasa.gov/apod/"
-    page = requests.get(base_url + "astropix.html", timeout=20)
+    headers = {"User-Agent": "Mozilla/5.0"}
+    page = requests.get(base_url + "astropix.html", headers=headers, timeout=20)
     page.raise_for_status()
     content = page.text
 
-    # العنوان
-    title_match = re.search(r"<b>\s*(.*?)\s*</b>", content, re.DOTALL | re.IGNORECASE)
-    title_en = re.sub(r"<[^>]+>", "", html.unescape(title_match.group(1))).strip() if title_match else "Astronomy Picture of the Day"
-
-    # الصورة
-    img_match = re.search(r'<img[^>]+src="([^"]+)"', content, re.IGNORECASE)
+    # الصورة: نبحث عن جميع الصور ونتجاهل شعار ناسا أو الأيقونات
     media_type = "image"
     media_url = ""
-    if img_match:
-        src = img_match.group(1)
+    all_imgs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', content, re.IGNORECASE)
+    for src in all_imgs:
+        if any(skip in src.lower() for skip in ["logo", "nasa", "icon", "badge"]):
+            continue
         media_url = src if src.startswith("http") else base_url + src.lstrip("/")
-    else:
-        iframe_match = re.search(r'<iframe[^>]+src="([^"]+)"', content, re.IGNORECASE)
+        break
+
+    # إذا لم توجد صورة، نبحث عن فيديو
+    if not media_url:
+        iframe_match = re.search(r'<iframe[^>]+src=["\']([^"\']+)["\']', content, re.IGNORECASE)
         if iframe_match:
             media_type = "video"
             media_url = iframe_match.group(1)
 
-    # الشرح
-    exp_match = re.search(r"<b>\s*Explanation:\s*</b>(.*?)(?:<p>|<hr|<center)", content, re.DOTALL | re.IGNORECASE)
+    # العنوان: نأخذ أول <b> يحتوي على نص غير فارغ بعد وسم <center> الثاني
+    title_en = "Astronomy Picture of the Day"
+    centers = content.split("<center>")
+    if len(centers) >= 3:
+        t_match = re.search(r"<b>\s*(.*?)\s*</b>", centers[2], re.DOTALL | re.IGNORECASE)
+        if t_match:
+            cleaned = re.sub(r"<[^>]+>", "", html.unescape(t_match.group(1))).strip()
+            if cleaned:
+                title_en = cleaned
+
+    # الشرح: يبدأ بعد Explanation: وينتهي قبل أول <p> أو <hr أو <center
     explanation_en = ""
+    exp_match = re.search(r"Explanation\s*:?\s*</b>(.*?)(?:<p\s*/?>|<hr|<center)", content, re.DOTALL | re.IGNORECASE)
     if exp_match:
         raw_exp = re.sub(r"<[^>]+>", " ", exp_match.group(1))
         explanation_en = " ".join(html.unescape(raw_exp).split())
@@ -727,7 +738,6 @@ def fetch_apod_from_webpage():
         "date": datetime.now(RIYADH_TZ).strftime("%Y-%m-%d"),
         "copyright": "NASA / APOD"
     }
-
 def send_nasa_apod():
     if not APOD_WEBHOOK_URL:
         return "APOD_WEBHOOK_URL not set!", 500
