@@ -600,7 +600,7 @@ def generate_and_send_quote(period):
         period_quotes = [q for q in PHILOSOPHY_QUOTES if q["time"] == period]
         chosen = random.choice(period_quotes)
 
-        img = Image.open("philosophy_bg.jpg")
+        img = Image.open("philosophy_bg.jpeg")
         draw = ImageDraw.Draw(img)
 
         font_path = "font.ttf"
