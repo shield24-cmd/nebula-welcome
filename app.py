@@ -664,16 +664,22 @@ def generate_and_send_quote(period):
         print(f"[Success] Sent {period} quote (raqm={use_raqm}): {response.status_code}")
     except Exception as e:
         print(f"[Error] Failed to generate/send quote: {e}")
-# جدولة 7:00 صباحاً و7:00 مساءً بتوقيت الرياض
-riyadh_tz = timezone("Asia/Riyadh")
-philosophy_scheduler = BackgroundScheduler(timezone=riyadh_tz)
-philosophy_scheduler.add_job(generate_and_send_quote, "cron", hour=7, minute=0, args=["morning"])
-philosophy_scheduler.add_job(generate_and_send_quote, "cron", hour=19, minute=0, args=["evening"])
-philosophy_scheduler.start()
 @app.route("/test-philosophy")
 def test_philosophy():
     generate_and_send_quote("evening")
     return "تم إرسال مقولة تجريبية إلى قناة الفلسفة!"
+
+@app.route("/send-morning")
+def send_morning():
+    generate_and_send_quote("morning")
+    return "Morning quote sent!"
+
+@app.route("/send-evening")
+def send_evening():
+    generate_and_send_quote("evening")
+    return "Evening quote sent!"
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port)
