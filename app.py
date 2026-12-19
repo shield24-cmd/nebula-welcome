@@ -1,4 +1,5 @@
 import os
+import json
 from io import BytesIO
 from datetime import datetime, timezone, timedelta
 
@@ -600,8 +601,11 @@ def generate_and_send_quote(period):
         return
 
     try:
-        period_quotes = [q for q in PHILOSOPHY_QUOTES if q["time"] == period]
-        chosen = random.choice(period_quotes)
+        with open("quotes.json", "r", encoding="utf-8") as f:
+            all_quotes = json.load(f)
+        day_of_year = datetime.now(RIYADH_TZ).timetuple().tm_yday
+        slot = 0 if period == "morning" else 1
+        chosen = all_quotes[(day_of_year * 2 + slot) % len(all_quotes)]
 
         img = Image.open("philosophy_bg.jpeg").convert("RGBA")
         draw = ImageDraw.Draw(img)
