@@ -592,6 +592,7 @@ def format_arabic_text(text):
     return get_display(arabic_reshaper.reshape(text))
 
 import textwrap
+from PIL import features
 
 def generate_and_send_quote(period):
     if not PHILOSOPHY_WEBHOOK_URL:
@@ -606,46 +607,50 @@ def generate_and_send_quote(period):
         draw = ImageDraw.Draw(img)
 
         font_path = "arabic_font.ttf"
-        quote_size = max(48, int(img.width * 0.045))
+        quote_size = max(46, int(img.width * 0.042))
         author_size = max(32, int(img.width * 0.028))
 
         quote_font = ImageFont.truetype(font_path, quote_size)
         author_font = ImageFont.truetype(font_path, author_size)
 
         center_x = img.width // 2
-        center_y = int(img.height * 0.44)
+        center_y = int(img.height * 0.45)
 
-        # تقسيم المقولة إلى أسطر متناسقة قبل تشكيل العربية
-        wrapped_lines = textwrap.wrap(chosen["text"], width=34)
-        line_spacing = int(quote_size * 0.45)
+        use_raqm = features.check("raqm")
+        draw_dir = "rtl" if use_raqm else "ltr"
 
+        # تقسيم المقولة إلى سطرين متناسقين
+        wrapped_lines = textwrap.wrap(chosen["text"], width=45)
+        line_spacing = int(quote_size * 0.5)
+
+        prepared_lines = []
         line_heights = []
-        reshaped_lines = []
         for line in wrapped_lines:
-            shaped = format_arabic_text(line)
-            bbox = draw.textbbox((0, 0), shaped, font=quote_font, direction="ltr")
-            reshaped_lines.append((shaped, bbox[2] - bbox[0], bbox[3] - bbox[1]))
+            display_line = line if use_raqm else format_arabic_text(line)
+            bbox = draw.textbbox((0, 0), display_line, font=quote_font, direction=draw_dir)
+            prepared_lines.append((display_line, bbox[2] - bbox[0], bbox[3] - bbox[1]))
             line_heights.append(bbox[3] - bbox[1])
 
-        total_height = sum(line_heights) + line_spacing * (len(reshaped_lines) - 1)
+        total_height = sum(line_heights) + line_spacing * (len(prepared_lines) - 1)
         current_y = center_y - total_height // 2
 
         # رسم كل سطر مع ظل خفيف
-        for shaped, w, h in reshaped_lines:
+        for display_line, w, h in prepared_lines:
             x = center_x - w // 2
-            draw.text((x + 2, current_y + 2), shaped, fill=(0, 0, 0, 180), font=quote_font, direction="ltr")
-            draw.text((x, current_y), shaped, fill=(255, 255, 255, 255), font=quote_font, direction="ltr")
+            draw.text((x + 2, current_y + 2), display_line, fill=(0, 0, 0, 180), font=quote_font, direction=draw_dir)
+            draw.text((x, current_y), display_line, fill=(255, 255, 255, 255), font=quote_font, direction=draw_dir)
             current_y += h + line_spacing
 
         # رسم اسم القائل
-        author_text = format_arabic_text(f"— {chosen['author']}")
-        author_bbox = draw.textbbox((0, 0), author_text, font=author_font, direction="ltr")
+        raw_author = f"— {chosen['author']}"
+        display_author = raw_author if use_raqm else format_arabic_text(raw_author)
+        author_bbox = draw.textbbox((0, 0), display_author, font=author_font, direction=draw_dir)
         author_w = author_bbox[2] - author_bbox[0]
         author_x = center_x - author_w // 2
-        author_y = current_y + int(quote_size * 0.35)
+        author_y = current_y + int(quote_size * 0.4)
 
-        draw.text((author_x + 2, author_y + 2), author_text, fill=(0, 0, 0, 180), font=author_font, direction="ltr")
-        draw.text((author_x, author_y), author_text, fill=(214, 185, 118, 255), font=author_font, direction="ltr")
+        draw.text((author_x + 2, author_y + 2), display_author, fill=(0, 0, 0, 180), font=author_font, direction=draw_dir)
+        draw.text((author_x, author_y), display_author, fill=(214, 185, 118, 255), font=author_font, direction=draw_dir)
 
         output_path = "daily_quote.png"
         img.convert("RGB").save(output_path, quality=95)
@@ -656,7 +661,7 @@ def generate_and_send_quote(period):
             data = {"content": f"{title_emoji} | من حِكَم الفلاسفة في سيرفر **السدم**:"}
             response = requests.post(PHILOSOPHY_WEBHOOK_URL, data=data, files=files)
 
-        print(f"[Success] Sent {period} quote: {response.status_code}")
+        print(f"[Success] Sent {period} quote (raqm={use_raqm}): {response.status_code}")
     except Exception as e:
         print(f"[Error] Failed to generate/send quote: {e}")
 # جدولة 7:00 صباحاً و7:00 مساءً بتوقيت الرياض
