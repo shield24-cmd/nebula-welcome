@@ -822,7 +822,7 @@ def send_nasa_apod():
 @app.route("/send-apod")
 def send_apod_route():
     return send_nasa_apod()
-    @app.route("/debug-apod")
+@app.route("/debug-apod")
 def debug_apod():
     r = requests.get("https://apod.nasa.gov/apod/astropix.html", headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
     return {
