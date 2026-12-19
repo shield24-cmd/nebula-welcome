@@ -686,6 +686,48 @@ def send_evening():
 APOD_WEBHOOK_URL = os.environ.get("APOD_WEBHOOK_URL", "")
 NASA_API_KEY = os.environ.get("NASA_API_KEY", "DEMO_KEY")
 
+import re
+import html
+
+def fetch_apod_from_webpage():
+    base_url = "https://apod.nasa.gov/apod/"
+    page = requests.get(base_url + "astropix.html", timeout=20)
+    page.raise_for_status()
+    content = page.text
+
+    # العنوان
+    title_match = re.search(r"<b>\s*(.*?)\s*</b>", content, re.DOTALL | re.IGNORECASE)
+    title_en = re.sub(r"<[^>]+>", "", html.unescape(title_match.group(1))).strip() if title_match else "Astronomy Picture of the Day"
+
+    # الصورة
+    img_match = re.search(r'<img[^>]+src="([^"]+)"', content, re.IGNORECASE)
+    media_type = "image"
+    media_url = ""
+    if img_match:
+        src = img_match.group(1)
+        media_url = src if src.startswith("http") else base_url + src.lstrip("/")
+    else:
+        iframe_match = re.search(r'<iframe[^>]+src="([^"]+)"', content, re.IGNORECASE)
+        if iframe_match:
+            media_type = "video"
+            media_url = iframe_match.group(1)
+
+    # الشرح
+    exp_match = re.search(r"<b>\s*Explanation:\s*</b>(.*?)(?:<p>|<hr|<center)", content, re.DOTALL | re.IGNORECASE)
+    explanation_en = ""
+    if exp_match:
+        raw_exp = re.sub(r"<[^>]+>", " ", exp_match.group(1))
+        explanation_en = " ".join(html.unescape(raw_exp).split())
+
+    return {
+        "title": title_en,
+        "explanation": explanation_en,
+        "media_type": media_type,
+        "url": media_url,
+        "date": datetime.now(RIYADH_TZ).strftime("%Y-%m-%d"),
+        "copyright": "NASA / APOD"
+    }
+
 def send_nasa_apod():
     if not APOD_WEBHOOK_URL:
         return "APOD_WEBHOOK_URL not set!", 500
@@ -694,25 +736,29 @@ def send_nasa_apod():
         from deep_translator import GoogleTranslator
         translator = GoogleTranslator(source="en", target="ar")
 
-        resp = requests.get(
-            "https://api.nasa.gov/planetary/apod",
-            params={"api_key": NASA_API_KEY},
-            timeout=20
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        # محاولة السحب من API ناسا أولاً، ثم التحويل للصفحة الرسمية عند التعطل
+        try:
+            resp = requests.get(
+                "https://api.nasa.gov/planetary/apod",
+                params={"api_key": NASA_API_KEY},
+                timeout=12
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as api_err:
+            print(f"[Info] NASA API unavailable, using official webpage fallback: {type(api_err).__name__}")
+            data = fetch_apod_from_webpage()
 
         title_en = data.get("title", "Astronomy Picture of the Day")
         explanation_en = data.get("explanation", "")
         media_type = data.get("media_type", "image")
-        media_url = data.get("hdurl") or data.get("url", "")
+        media_url = data.get("url") or data.get("hdurl", "")
         date_str = data.get("date", "")
         credit = data.get("copyright", "NASA / APOD").strip()
 
-        # ترجمة العنوان والنبذة للعربية
         try:
             title_ar = translator.translate(title_en)
-            explanation_ar = translator.translate(explanation_en[:4500])
+            explanation_ar = translator.translate(explanation_en[:4500]) if explanation_en else ""
         except Exception:
             title_ar = "صورة اليوم الفلكية"
             explanation_ar = explanation_en[:1500]
@@ -727,17 +773,16 @@ def send_nasa_apod():
         payload = {"embeds": [embed]}
 
         if media_type == "image" and media_url:
-            embed["image"] = {"url": data.get("url", media_url)}
-        elif media_type == "video" and data.get("url"):
-            payload["content"] = f"🎬 **فيديو اليوم الفلكي:** {data['url']}"
+            embed["image"] = {"url": media_url}
+        elif media_type == "video" and media_url:
+            payload["content"] = f"🎬 **فيديو اليوم الفلكي:** {media_url}"
 
         discord_resp = requests.post(APOD_WEBHOOK_URL, json=payload, timeout=20)
         discord_resp.raise_for_status()
         return f"APOD sent successfully! ({date_str})"
     except Exception as e:
-        print(f"[Error] APOD failed: {e}")
-        return f"Error: {e}", 500
-
+        print(f"[Error] APOD failed: {type(e).__name__}: {e}")
+        return f"APOD Error ({type(e).__name__})", 500
 @app.route("/send-apod")
 def send_apod_route():
     return send_nasa_apod()
