@@ -591,6 +591,8 @@ PHILOSOPHY_QUOTES = [
 def format_arabic_text(text):
     return get_display(arabic_reshaper.reshape(text))
 
+import textwrap
+
 def generate_and_send_quote(period):
     if not PHILOSOPHY_WEBHOOK_URL:
         print("[Error] PHILOSOPHY_WEBHOOK_URL not set!")
@@ -600,41 +602,53 @@ def generate_and_send_quote(period):
         period_quotes = [q for q in PHILOSOPHY_QUOTES if q["time"] == period]
         chosen = random.choice(period_quotes)
 
-        img = Image.open("philosophy_bg.jpeg")
+        img = Image.open("philosophy_bg.jpeg").convert("RGBA")
         draw = ImageDraw.Draw(img)
 
         font_path = "arabic_font.ttf"
-        quote_font = ImageFont.truetype(font_path, 42)
-        author_font = ImageFont.truetype(font_path, 28)
+        quote_size = max(48, int(img.width * 0.045))
+        author_size = max(32, int(img.width * 0.028))
+
+        quote_font = ImageFont.truetype(font_path, quote_size)
+        author_font = ImageFont.truetype(font_path, author_size)
 
         center_x = img.width // 2
-        center_y = img.height // 2 - 25
+        center_y = int(img.height * 0.44)
 
-        # رسم المقولة
-        reshaped_quote = format_arabic_text(chosen["text"])
-        quote_bbox = draw.textbbox((0, 0), reshaped_quote, font=quote_font)
-        quote_width = quote_bbox[2] - quote_bbox[0]
-        quote_height = quote_bbox[3] - quote_bbox[1]
-        draw.text(
-            (center_x - quote_width // 2, center_y - quote_height // 2),
-            reshaped_quote,
-            fill=(255, 255, 255),
-            font=quote_font,
-        )
+        # تقسيم المقولة إلى أسطر متناسقة قبل تشكيل العربية
+        wrapped_lines = textwrap.wrap(chosen["text"], width=34)
+        line_spacing = int(quote_size * 0.45)
+
+        line_heights = []
+        reshaped_lines = []
+        for line in wrapped_lines:
+            shaped = format_arabic_text(line)
+            bbox = draw.textbbox((0, 0), shaped, font=quote_font, direction="ltr")
+            reshaped_lines.append((shaped, bbox[2] - bbox[0], bbox[3] - bbox[1]))
+            line_heights.append(bbox[3] - bbox[1])
+
+        total_height = sum(line_heights) + line_spacing * (len(reshaped_lines) - 1)
+        current_y = center_y - total_height // 2
+
+        # رسم كل سطر مع ظل خفيف
+        for shaped, w, h in reshaped_lines:
+            x = center_x - w // 2
+            draw.text((x + 2, current_y + 2), shaped, fill=(0, 0, 0, 180), font=quote_font, direction="ltr")
+            draw.text((x, current_y), shaped, fill=(255, 255, 255, 255), font=quote_font, direction="ltr")
+            current_y += h + line_spacing
 
         # رسم اسم القائل
         author_text = format_arabic_text(f"— {chosen['author']}")
-        author_bbox = draw.textbbox((0, 0), author_text, font=author_font)
-        author_width = author_bbox[2] - author_bbox[0]
-        draw.text(
-            (center_x - author_width // 2, center_y + quote_height + 40),
-            author_text,
-            fill=(203, 178, 121),
-            font=author_font,
-        )
+        author_bbox = draw.textbbox((0, 0), author_text, font=author_font, direction="ltr")
+        author_w = author_bbox[2] - author_bbox[0]
+        author_x = center_x - author_w // 2
+        author_y = current_y + int(quote_size * 0.35)
+
+        draw.text((author_x + 2, author_y + 2), author_text, fill=(0, 0, 0, 180), font=author_font, direction="ltr")
+        draw.text((author_x, author_y), author_text, fill=(214, 185, 118, 255), font=author_font, direction="ltr")
 
         output_path = "daily_quote.png"
-        img.save(output_path)
+        img.convert("RGB").save(output_path, quality=95)
 
         title_emoji = "✨ **حكمة الصباح**" if period == "morning" else "🌌 **تأملات المساء**"
         with open(output_path, "rb") as f:
@@ -645,7 +659,6 @@ def generate_and_send_quote(period):
         print(f"[Success] Sent {period} quote: {response.status_code}")
     except Exception as e:
         print(f"[Error] Failed to generate/send quote: {e}")
-
 # جدولة 7:00 صباحاً و7:00 مساءً بتوقيت الرياض
 riyadh_tz = timezone("Asia/Riyadh")
 philosophy_scheduler = BackgroundScheduler(timezone=riyadh_tz)
