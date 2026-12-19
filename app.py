@@ -823,17 +823,24 @@ def send_nasa_apod():
 def send_apod_route():
     return send_nasa_apod()
 @app.route("/debug-apod")
+@app.route("/debug-apod")
 def debug_apod():
     r = requests.get("https://science.nasa.gov/apod/", headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
     text = r.text
-    clean = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    # استخراج قسم المحتوى الرئيسي فقط (تجاهل القائمة العلوية)
+    main_match = re.search(r"<main[^>]*>(.*?)</main>", text, re.DOTALL | re.IGNORECASE)
+    main_html = main_match.group(1) if main_match else text
+    clean = re.sub(r"<(script|style|header|nav)[^>]*>.*?</\1>", "", main_html, flags=re.DOTALL | re.IGNORECASE)
     imgs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', clean, re.IGNORECASE)
-    headings = re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", clean, flags=re.DOTALL | re.IGNORECASE)
+    headings = re.findall(r"<h[1-4][^>]*>(.*?)</h[1-4]>", clean, flags=re.DOTALL | re.IGNORECASE)
     headings = [" ".join(re.sub(r"<[^>]+>", " ", h).split()) for h in headings]
+    paras = re.findall(r"<p[^>]*>(.*?)</p>", clean, flags=re.DOTALL | re.IGNORECASE)
+    paras = [" ".join(re.sub(r"<[^>]+>", " ", p).split()) for p in paras]
     return {
-        "status": r.status_code,
-        "imgs": [u for u in imgs if "svg" not in u.lower()][:15],
-        "headings": [h for h in headings if h][:15]
+        "has_main": bool(main_match),
+        "headings": [h for h in headings if h][:10],
+        "imgs": [u for u in imgs if "svg" not in u.lower()][:10],
+        "paras": [p[:250] for p in paras if len(p) > 40][:5]
     }
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
