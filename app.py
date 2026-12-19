@@ -603,7 +603,7 @@ def generate_and_send_quote(period):
         img = Image.open("philosophy_bg.jpeg")
         draw = ImageDraw.Draw(img)
 
-        font_path = "font.ttf"
+        font_path = "arabic_font.ttf"
         quote_font = ImageFont.truetype(font_path, 42)
         author_font = ImageFont.truetype(font_path, 28)
 
