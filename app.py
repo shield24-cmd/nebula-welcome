@@ -560,7 +560,98 @@ def rank_card():
 @app.route("/")
 def home():
     return "NEBULA Welcome Card API is running."
+# --- إعدادات البانر الفلسفي اليومي ---
+import random
+import requests
+import arabic_reshaper
+from bidi.algorithm import get_display
+from apscheduler.schedulers.background import BackgroundScheduler
+from pytz import timezone
 
+PHILOSOPHY_WEBHOOK_URL = os.environ.get("PHILOSOPHY_WEBHOOK_URL")
+
+PHILOSOPHY_QUOTES = [
+    # الصباح (7:00 صباحاً)
+    {"time": "morning", "text": "سعادةُ حياتِك تعتمدُ على جودةِ أفكارِك", "author": "ماركوس أوريليوس"},
+    {"time": "morning", "text": "العقبةُ في الطريقِ تصبح هي الطريق", "author": "ماركوس أوريليوس"},
+    {"time": "morning", "text": "الصباحُ فرصةٌ جديدة لتكونَ سيدَ نفسك لا عبدَ عاداتِك", "author": "سينيكا"},
+    {"time": "morning", "text": "نحن نصبح ما نفكّر فيه معظم الوقت", "author": "إبيكتيتوس"},
+    {"time": "morning", "text": "ابدأ من حيث أنت، واستخدم ما تملك، وافعل ما تستطيع", "author": "آرثر آش"},
+    {"time": "morning", "text": "الجهلُ يدَّعي المعرفة، والحكمةُ تسأل وتتأمَّل", "author": "سقراط"},
+
+    # المساء (7:00 مساءً)
+    {"time": "evening", "text": "الحياة لا تُفهم إلا بالنظر إلى الوراء، لكنها تُعاش بالنظر إلى الأمام", "author": "سورين كيركغور"},
+    {"time": "evening", "text": "مَن عرف نفسه، كفاه ذلك عن تتبّع آراء الآخرين", "author": "سقراط"},
+    {"time": "evening", "text": "الصمتُ أحياناً هو أبلغُ إجابةٍ أمام صخب العالم", "author": "سينيكا"},
+    {"time": "evening", "text": "الحياةُ التي لا تخضع للتأمل والتمحيص، لا تستحق العيش", "author": "سقراط"},
+    {"time": "evening", "text": "أن تعيش هو أن تتألم، وأن تنجو هو أن تجد معنى في هذا الألم", "author": "فريدريش نيتشه"},
+    {"time": "evening", "text": "الوحدةُ ليست عزلة، بل هي مساحةٌ لاكتشاف الذات", "author": "أرتور شوبنهاور"},
+]
+
+def format_arabic_text(text):
+    return get_display(arabic_reshaper.reshape(text))
+
+def generate_and_send_quote(period):
+    if not PHILOSOPHY_WEBHOOK_URL:
+        print("[Error] PHILOSOPHY_WEBHOOK_URL not set!")
+        return
+
+    try:
+        period_quotes = [q for q in PHILOSOPHY_QUOTES if q["time"] == period]
+        chosen = random.choice(period_quotes)
+
+        img = Image.open("philosophy_bg.jpg")
+        draw = ImageDraw.Draw(img)
+
+        font_path = "font.ttf"
+        quote_font = ImageFont.truetype(font_path, 42)
+        author_font = ImageFont.truetype(font_path, 28)
+
+        center_x = img.width // 2
+        center_y = img.height // 2 - 25
+
+        # رسم المقولة
+        reshaped_quote = format_arabic_text(chosen["text"])
+        quote_bbox = draw.textbbox((0, 0), reshaped_quote, font=quote_font)
+        quote_width = quote_bbox[2] - quote_bbox[0]
+        quote_height = quote_bbox[3] - quote_bbox[1]
+        draw.text(
+            (center_x - quote_width // 2, center_y - quote_height // 2),
+            reshaped_quote,
+            fill=(255, 255, 255),
+            font=quote_font,
+        )
+
+        # رسم اسم القائل
+        author_text = format_arabic_text(f"— {chosen['author']}")
+        author_bbox = draw.textbbox((0, 0), author_text, font=author_font)
+        author_width = author_bbox[2] - author_bbox[0]
+        draw.text(
+            (center_x - author_width // 2, center_y + quote_height + 40),
+            author_text,
+            fill=(203, 178, 121),
+            font=author_font,
+        )
+
+        output_path = "daily_quote.png"
+        img.save(output_path)
+
+        title_emoji = "✨ **حكمة الصباح**" if period == "morning" else "🌌 **تأملات المساء**"
+        with open(output_path, "rb") as f:
+            files = {"file": (output_path, f, "image/png")}
+            data = {"content": f"{title_emoji} | من حِكَم الفلاسفة في سيرفر **السدم**:"}
+            response = requests.post(PHILOSOPHY_WEBHOOK_URL, data=data, files=files)
+
+        print(f"[Success] Sent {period} quote: {response.status_code}")
+    except Exception as e:
+        print(f"[Error] Failed to generate/send quote: {e}")
+
+# جدولة 7:00 صباحاً و7:00 مساءً بتوقيت الرياض
+riyadh_tz = timezone("Asia/Riyadh")
+philosophy_scheduler = BackgroundScheduler(timezone=riyadh_tz)
+philosophy_scheduler.add_job(generate_and_send_quote, "cron", hour=7, minute=0, args=["morning"])
+philosophy_scheduler.add_job(generate_and_send_quote, "cron", hour=19, minute=0, args=["evening"])
+philosophy_scheduler.start()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
