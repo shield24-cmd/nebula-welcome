@@ -683,7 +683,64 @@ def send_evening():
     generate_and_send_quote("evening")
     return "Evening quote sent!"
 
+APOD_WEBHOOK_URL = os.environ.get("APOD_WEBHOOK_URL", "")
+NASA_API_KEY = os.environ.get("NASA_API_KEY", "DEMO_KEY")
 
+def send_nasa_apod():
+    if not APOD_WEBHOOK_URL:
+        return "APOD_WEBHOOK_URL not set!", 500
+
+    try:
+        from deep_translator import GoogleTranslator
+        translator = GoogleTranslator(source="en", target="ar")
+
+        resp = requests.get(
+            "https://api.nasa.gov/planetary/apod",
+            params={"api_key": NASA_API_KEY},
+            timeout=20
+        )
+        resp.raise_for_status()
+        data = resp.json()
+
+        title_en = data.get("title", "Astronomy Picture of the Day")
+        explanation_en = data.get("explanation", "")
+        media_type = data.get("media_type", "image")
+        media_url = data.get("hdurl") or data.get("url", "")
+        date_str = data.get("date", "")
+        credit = data.get("copyright", "NASA / APOD").strip()
+
+        # ترجمة العنوان والنبذة للعربية
+        try:
+            title_ar = translator.translate(title_en)
+            explanation_ar = translator.translate(explanation_en[:4500])
+        except Exception:
+            title_ar = "صورة اليوم الفلكية"
+            explanation_ar = explanation_en[:1500]
+
+        embed = {
+            "title": f"{title_ar}\n{title_en}",
+            "description": explanation_ar[:3900],
+            "color": 0x4B2E83,
+            "footer": {"text": f"NASA APOD • {date_str} • {credit}"}
+        }
+
+        payload = {"embeds": [embed]}
+
+        if media_type == "image" and media_url:
+            embed["image"] = {"url": data.get("url", media_url)}
+        elif media_type == "video" and data.get("url"):
+            payload["content"] = f"🎬 **فيديو اليوم الفلكي:** {data['url']}"
+
+        discord_resp = requests.post(APOD_WEBHOOK_URL, json=payload, timeout=20)
+        discord_resp.raise_for_status()
+        return f"APOD sent successfully! ({date_str})"
+    except Exception as e:
+        print(f"[Error] APOD failed: {e}")
+        return f"Error: {e}", 500
+
+@app.route("/send-apod")
+def send_apod_route():
+    return send_nasa_apod()
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port)
