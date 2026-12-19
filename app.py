@@ -695,25 +695,43 @@ def fetch_apod_from_webpage():
     page = requests.get(base_url + "astropix.html", headers=headers, timeout=20)
     page.raise_for_status()
     content = page.text
+    final_url = page.url
 
-    # الصورة: نبحث عن جميع الصور ونتجاهل شعار ناسا أو الأيقونات
+    # تجاهل روابط التتبع عند البحث عن الفيديو
     media_type = "image"
     media_url = ""
+
+    # 1) فحص الصور الفعلية (مع استبعاد الشعار والأيقونات)
     all_imgs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', content, re.IGNORECASE)
     for src in all_imgs:
-        if any(skip in src.lower() for skip in ["logo", "nasa", "icon", "badge"]):
+        low = src.lower()
+        if any(skip in low for skip in ["logo", "nasa", "icon", "badge", "googletagmanager", "pixel"]):
             continue
-        media_url = src if src.startswith("http") else base_url + src.lstrip("/")
+        if src.startswith("http"):
+            media_url = src
+        elif src.startswith("/"):
+            from urllib.parse import urljoin
+            media_url = urljoin(final_url, src)
+        else:
+            media_url = base_url + src.lstrip("/")
         break
 
-    # إذا لم توجد صورة، نبحث عن فيديو
+    # 2) إذا لم نجد صورة، نفحص وسم og:image
     if not media_url:
-        iframe_match = re.search(r'<iframe[^>]+src=["\']([^"\']+)["\']', content, re.IGNORECASE)
-        if iframe_match:
-            media_type = "video"
-            media_url = iframe_match.group(1)
+        og_img = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', content, re.IGNORECASE)
+        if og_img and "nasa" not in og_img.group(1).lower():
+            media_url = og_img.group(1)
 
-    # العنوان: نأخذ أول <b> يحتوي على نص غير فارغ بعد وسم <center> الثاني
+    # 3) إذا لم توجد صورة، نبحث عن فيديو حقيقي (يوتيوب / فيميو فقط)
+    if not media_url:
+        all_iframes = re.findall(r'<iframe[^>]+src=["\']([^"\']+)["\']', content, re.IGNORECASE)
+        for src in all_iframes:
+            if any(v in src.lower() for v in ["youtube.com", "youtu.be", "vimeo.com"]):
+                media_type = "video"
+                media_url = src
+                break
+
+    # العنوان
     title_en = "Astronomy Picture of the Day"
     centers = content.split("<center>")
     if len(centers) >= 3:
@@ -722,13 +740,21 @@ def fetch_apod_from_webpage():
             cleaned = re.sub(r"<[^>]+>", "", html.unescape(t_match.group(1))).strip()
             if cleaned:
                 title_en = cleaned
+    if title_en == "Astronomy Picture of the Day":
+        og_title = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', content, re.IGNORECASE)
+        if og_title:
+            title_en = html.unescape(og_title.group(1)).strip()
 
-    # الشرح: يبدأ بعد Explanation: وينتهي قبل أول <p> أو <hr أو <center
+    # الشرح
     explanation_en = ""
     exp_match = re.search(r"Explanation\s*:?\s*</b>(.*?)(?:<p\s*/?>|<hr|<center)", content, re.DOTALL | re.IGNORECASE)
     if exp_match:
         raw_exp = re.sub(r"<[^>]+>", " ", exp_match.group(1))
         explanation_en = " ".join(html.unescape(raw_exp).split())
+    if not explanation_en:
+        og_desc = re.search(r'<meta[^>]+(?:property=["\']og:description["\']|name=["\']description["\'])[^>]+content=["\']([^"\']+)["\']', content, re.IGNORECASE)
+        if og_desc:
+            explanation_en = html.unescape(og_desc.group(1)).strip()
 
     return {
         "title": title_en,
