@@ -608,7 +608,7 @@ def generate_and_send_quote(period):
 
         font_path = "arabic_font.ttf"
         quote_size = max(46, int(img.width * 0.042))
-        author_size = max(32, int(img.width * 0.028))
+        author_size = max(38, int(img.width * 0.035))
 
         quote_font = ImageFont.truetype(font_path, quote_size)
         author_font = ImageFont.truetype(font_path, author_size)
@@ -647,10 +647,10 @@ def generate_and_send_quote(period):
         author_bbox = draw.textbbox((0, 0), display_author, font=author_font, direction=draw_dir)
         author_w = author_bbox[2] - author_bbox[0]
         author_x = center_x - author_w // 2
-        author_y = current_y + int(quote_size * 0.4)
+        author_y = int(img.height * 0.67)
 
-        draw.text((author_x + 2, author_y + 2), display_author, fill=(0, 0, 0, 180), font=author_font, direction=draw_dir)
-        draw.text((author_x, author_y), display_author, fill=(214, 185, 118, 255), font=author_font, direction=draw_dir)
+        draw.text((author_x + 3, author_y + 3), display_author, fill=(0, 0, 0, 220), font=author_font, direction=draw_dir)
+        draw.text((author_x, author_y), display_author, fill=(242, 214, 140, 255), font=author_font, direction=draw_dir)
 
         output_path = "daily_quote.png"
         img.convert("RGB").save(output_path, quality=95)
