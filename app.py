@@ -756,7 +756,7 @@ def fetch_apod_from_webpage():
         "copyright": "NASA / APOD"
     }
 
-
+_last_sent_apod_date = None
 def send_nasa_apod():
     if not APOD_WEBHOOK_URL:
         return "APOD_WEBHOOK_URL not set!", 500
@@ -783,6 +783,10 @@ def send_nasa_apod():
         media_type = data.get("media_type", "image")
         media_url = data.get("url") or data.get("hdurl", "")
         date_str = data.get("date", "")
+       global _last_sent_apod_date
+        if date_str and _last_sent_apod_date == date_str:
+            print(f"[Info] APOD for {date_str} already sent, skipping duplicate.")
+            return f"Already sent APOD for {date_str}", 200
         credit = data.get("copyright", "NASA / APOD").strip()
 
         def translate_en_to_ar_pair(title, explanation):
