@@ -789,9 +789,18 @@ def send_nasa_apod():
             title_ar = translator.translate(title_en)
             explanation_ar = translator.translate(explanation_en[:4500]) if explanation_en else ""
         except Exception as trans_err:
-            print(f"[Warn] Translation failed: {type(trans_err).__name__}: {trans_err}")
-            title_ar = "صورة اليوم الفلكية"
-            explanation_ar = explanation_en[:1500]
+            print(f"[Warn] GoogleTranslator failed ({type(trans_err).__name__}), trying MyMemory...")
+            try:
+                from deep_translator import MyMemoryTranslator
+                mm = MyMemoryTranslator(source="en-US", target="ar-SA")
+                title_ar = mm.translate(title_en)
+                # تقسيم الشرح لأن MyMemory يقبل حتى 500 حرف في الطلب الواحد
+                chunks = [explanation_en[i:i+450] for i in range(0, min(len(explanation_en), 2250), 450)]
+                explanation_ar = " ".join(mm.translate(c) for c in chunks) if chunks else ""
+            except Exception as mm_err:
+                print(f"[Warn] MyMemory failed: {type(mm_err).__name__}: {mm_err}")
+                title_ar = "صورة اليوم الفلكية"
+                explanation_ar = explanation_en[:1500]
 
         embed = {
             "title": f"{title_ar}\n{title_en}",
