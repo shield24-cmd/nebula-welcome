@@ -785,22 +785,44 @@ def send_nasa_apod():
         date_str = data.get("date", "")
         credit = data.get("copyright", "NASA / APOD").strip()
 
-        try:
-            title_ar = translator.translate(title_en)
-            explanation_ar = translator.translate(explanation_en[:4500]) if explanation_en else ""
-        except Exception as trans_err:
-            print(f"[Warn] GoogleTranslator failed ({type(trans_err).__name__}), trying MyMemory...")
+        def translate_en_to_ar(text):
+            if not text:
+                return ""
+            # 1) المحاولة عبر نقطة Google Translate GTX المباشرة
             try:
-                from deep_translator import MyMemoryTranslator
-                mm = MyMemoryTranslator(source="en-US", target="ar-SA")
-                title_ar = mm.translate(title_en)
-                # تقسيم الشرح لأن MyMemory يقبل حتى 500 حرف في الطلب الواحد
-                chunks = [explanation_en[i:i+450] for i in range(0, min(len(explanation_en), 2250), 450)]
-                explanation_ar = " ".join(mm.translate(c) for c in chunks) if chunks else ""
-            except Exception as mm_err:
-                print(f"[Warn] MyMemory failed: {type(mm_err).__name__}: {mm_err}")
-                title_ar = "صورة اليوم الفلكية"
-                explanation_ar = explanation_en[:1500]
+                r = requests.get(
+                    "https://translate.googleapis.com/translate_a/single",
+                    params={"client": "gtx", "sl": "en", "tl": "ar", "dt": "t", "q": text},
+                    headers={"User-Agent": "Mozilla/5.0"},
+                    timeout=15,
+                )
+                r.raise_for_status()
+                parts = r.json()[0]
+                return "".join(p[0] for p in parts if p and p[0])
+            except Exception as g_err:
+                print(f"[Warn] GTX failed: {type(g_err).__name__}: {g_err}")
+
+            # 2) البديل: استدعاء MyMemory API مباشرةً (بأجزاء أصغر من 450 حرف)
+            try:
+                chunks = [text[i:i+450] for i in range(0, min(len(text), 2250), 450)]
+                translated = []
+                for c in chunks:
+                    r = requests.get(
+                        "https://api.mymemory.translated.net/get",
+                        params={"q": c, "langpair": "en|ar"},
+                        timeout=15,
+                    )
+                    r.raise_for_status()
+                    translated.append(r.json()["responseData"]["translatedText"])
+                return " ".join(translated)
+            except Exception as m_err:
+                print(f"[Warn] MyMemory direct API failed: {type(m_err).__name__}: {m_err}")
+                return ""
+
+        title_ar = translate_en_to_ar(title_en) or "صورة اليوم الفلكية"
+        explanation_ar = translate_en_to_ar(explanation_en[:3500]) if explanation_en else ""
+        if not explanation_ar:
+            explanation_ar = explanation_en[:1500]
 
         embed = {
             "title": f"{title_ar}\n{title_en}",
