@@ -785,89 +785,70 @@ def send_nasa_apod():
         date_str = data.get("date", "")
         credit = data.get("copyright", "NASA / APOD").strip()
 
-        def translate_en_to_ar(text):
-            if not text:
-                return ""
+        def translate_en_to_ar_pair(title, explanation):
             gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-            if gemini_key:
-                headers = {
-                    "x-goog-api-key": gemini_key,
-                    "Content-Type": "application/json",
-                }
-                try:
-                    # 1) جلب قائمة النماذج المتاحة لمفتاحك تلقائياً
-                    models_resp = requests.get(
-                        "https://generativelanguage.googleapis.com/v1beta/models",
-                        headers=headers,
-                        timeout=15,
-                    )
-                    models_resp.raise_for_status()
-                    models = models_resp.json().get("models", [])
+            if not gemini_key:
+                return "", ""
 
-                    # اختيار أول نموذج نصي (flash) يدعم generateContent مع استبعاد نماذج الصوت والصور
-                    skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
-                    chosen_model = None
-                    for m in models:
-                        if "generateContent" in m.get("supportedGenerationMethods", []):
-                            name = m.get("name", "")
-                            low = name.lower()
-                            if "flash" in low and not any(w in low for w in skip_words):
-                                chosen_model = name
-                                break
-                    if not chosen_model:
-                        for m in models:
-                            if "generateContent" in m.get("supportedGenerationMethods", []):
-                                name = m.get("name", "")
-                                if not any(w in name.lower() for w in skip_words):
-                                    chosen_model = name
-                                    break
-
-                    if not chosen_model:
-                        raise RuntimeError("No generateContent model available for this API key")
-
-                    # 2) إرسال طلب الترجمة للنموذج المختار
-                    r = requests.post(
-                        f"https://generativelanguage.googleapis.com/v1beta/{chosen_model}:generateContent",
-                        headers=headers,
-                        json={
-                            "contents": [{
-                                "parts": [{
-                                    "text": f"ترجم النص الفلكي التالي إلى العربية الفصحى بدقة وبدون أي مقدمات أو تعليقات:\n\n{text}"
-                                }]
-                            }]
-                        },
-                        timeout=25,
-                    )
-                    r.raise_for_status()
-                    return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                except Exception as g_err:
-                    # طباعة رمز الحالة فقط بدون كشف المفتاح
-                    status = getattr(getattr(g_err, "response", None), "status_code", "")
-                    body = getattr(getattr(g_err, "response", None), "text", "")[:200]
-                    print(f"[Warn] Gemini translate failed: {type(g_err).__name__} {status} {body}")
-
-            # بديل احتياطي عبر MyMemory
+            headers = {
+                "x-goog-api-key": gemini_key,
+                "Content-Type": "application/json",
+            }
             try:
-                chunks = [text[i:i+450] for i in range(0, min(len(text), 2250), 450)]
-                translated = []
-                for c in chunks:
-                    r = requests.get(
-                        "https://api.mymemory.translated.net/get",
-                        params={"q": c, "langpair": "en|ar"},
-                        timeout=15,
-                    )
-                    r.raise_for_status()
-                    translated.append(r.json()["responseData"]["translatedText"])
-                return " ".join(translated)
-            except Exception as m_err:
-                print(f"[Warn] MyMemory direct API failed: {type(m_err).__name__}: {m_err}")
-                return ""
+                models_resp = requests.get(
+                    "https://generativelanguage.googleapis.com/v1beta/models",
+                    headers=headers,
+                    timeout=10,
+                )
+                models_resp.raise_for_status()
+                models = models_resp.json().get("models", [])
 
-        title_ar = translate_en_to_ar(title_en) or "صورة اليوم الفلكية"
-        explanation_ar = translate_en_to_ar(explanation_en[:3500]) if explanation_en else ""
+                skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
+                candidates = []
+                for m in models:
+                    if "generateContent" in m.get("supportedGenerationMethods", []):
+                        name = m.get("name", "")
+                        if not any(w in name.lower() for w in skip_words):
+                            candidates.append(name)
+
+                # إعطاء الأولوية لنماذج flash الأحدث
+                candidates.sort(key=lambda n: (0 if "flash" in n.lower() else 1, n))
+
+                prompt = (
+                    "ترجم العنوان والشرح الفلكي التالي إلى العربية الفصحى بدقة وبدون أي مقدمات.\n"
+                    "اجعل العنوان في السطر الأول فقط، ثم سطر فارغ، ثم الشرح:\n\n"
+                    f"TITLE: {title}\n\nEXPLANATION: {explanation}"
+                )
+
+                for model_name in candidates[:3]:
+                    try:
+                        r = requests.post(
+                            f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent",
+                            headers=headers,
+                            json={"contents": [{"parts": [{"text": prompt}]}]},
+                            timeout=18,
+                        )
+                        if r.status_code in (429, 503):
+                            print(f"[Warn] {model_name} returned {r.status_code}, trying next...")
+                            continue
+                        r.raise_for_status()
+                        full_ar = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                        parts = full_ar.split("\n", 1)
+                        t_ar = parts[0].strip()
+                        e_ar = parts[1].strip() if len(parts) > 1 else ""
+                        return t_ar, e_ar
+                    except Exception as m_err:
+                        print(f"[Warn] {model_name} failed: {type(m_err).__name__}: {m_err}")
+            except Exception as g_err:
+                print(f"[Warn] Gemini models fetch failed: {type(g_err).__name__}: {g_err}")
+
+            return "", ""
+
+        title_ar, explanation_ar = translate_en_to_ar_pair(title_en, explanation_en[:3500])
+        if not title_ar:
+            title_ar = "صورة اليوم الفلكية"
         if not explanation_ar:
             explanation_ar = explanation_en[:1500]
-
         embed = {
             "title": f"{title_ar}\n{title_en}",
             "description": explanation_ar[:3900],
