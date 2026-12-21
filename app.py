@@ -788,7 +788,8 @@ def send_nasa_apod():
         try:
             title_ar = translator.translate(title_en)
             explanation_ar = translator.translate(explanation_en[:4500]) if explanation_en else ""
-        except Exception:
+        except Exception as trans_err:
+            print(f"[Warn] Translation failed: {type(trans_err).__name__}: {trans_err}")
             title_ar = "صورة اليوم الفلكية"
             explanation_ar = explanation_en[:1500]
 
