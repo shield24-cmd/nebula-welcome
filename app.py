@@ -804,19 +804,23 @@ def send_nasa_apod():
                     models_resp.raise_for_status()
                     models = models_resp.json().get("models", [])
 
-                    # اختيار أول نموذج flash يدعم generateContent
+                    # اختيار أول نموذج نصي (flash) يدعم generateContent مع استبعاد نماذج الصوت والصور
+                    skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
                     chosen_model = None
                     for m in models:
                         if "generateContent" in m.get("supportedGenerationMethods", []):
                             name = m.get("name", "")
-                            if "flash" in name.lower():
+                            low = name.lower()
+                            if "flash" in low and not any(w in low for w in skip_words):
                                 chosen_model = name
                                 break
                     if not chosen_model:
                         for m in models:
                             if "generateContent" in m.get("supportedGenerationMethods", []):
-                                chosen_model = m.get("name", "")
-                                break
+                                name = m.get("name", "")
+                                if not any(w in name.lower() for w in skip_words):
+                                    chosen_model = name
+                                    break
 
                     if not chosen_model:
                         raise RuntimeError("No generateContent model available for this API key")
