@@ -788,12 +788,43 @@ def send_nasa_apod():
         def translate_en_to_ar(text):
             if not text:
                 return ""
-            gemini_key = os.environ.get("GEMINI_API_KEY", "")
+            gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
             if gemini_key:
+                headers = {
+                    "x-goog-api-key": gemini_key,
+                    "Content-Type": "application/json",
+                }
                 try:
+                    # 1) جلب قائمة النماذج المتاحة لمفتاحك تلقائياً
+                    models_resp = requests.get(
+                        "https://generativelanguage.googleapis.com/v1beta/models",
+                        headers=headers,
+                        timeout=15,
+                    )
+                    models_resp.raise_for_status()
+                    models = models_resp.json().get("models", [])
+
+                    # اختيار أول نموذج flash يدعم generateContent
+                    chosen_model = None
+                    for m in models:
+                        if "generateContent" in m.get("supportedGenerationMethods", []):
+                            name = m.get("name", "")
+                            if "flash" in name.lower():
+                                chosen_model = name
+                                break
+                    if not chosen_model:
+                        for m in models:
+                            if "generateContent" in m.get("supportedGenerationMethods", []):
+                                chosen_model = m.get("name", "")
+                                break
+
+                    if not chosen_model:
+                        raise RuntimeError("No generateContent model available for this API key")
+
+                    # 2) إرسال طلب الترجمة للنموذج المختار
                     r = requests.post(
-                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-                        params={"key": gemini_key},
+                        f"https://generativelanguage.googleapis.com/v1beta/{chosen_model}:generateContent",
+                        headers=headers,
                         json={
                             "contents": [{
                                 "parts": [{
@@ -801,21 +832,24 @@ def send_nasa_apod():
                                 }]
                             }]
                         },
-                        timeout=20,
+                        timeout=25,
                     )
                     r.raise_for_status()
                     return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                 except Exception as g_err:
-                    print(f"[Warn] Gemini translate failed: {type(g_err).__name__}: {g_err}")
+                    # طباعة رمز الحالة فقط بدون كشف المفتاح
+                    status = getattr(getattr(g_err, "response", None), "status_code", "")
+                    body = getattr(getattr(g_err, "response", None), "text", "")[:200]
+                    print(f"[Warn] Gemini translate failed: {type(g_err).__name__} {status} {body}")
 
-            # بديل احتياطي عبر MyMemory مع بريدك الإلكتروني لتقليل قيود الـ IP
+            # بديل احتياطي عبر MyMemory
             try:
                 chunks = [text[i:i+450] for i in range(0, min(len(text), 2250), 450)]
                 translated = []
                 for c in chunks:
                     r = requests.get(
                         "https://api.mymemory.translated.net/get",
-                        params={"q": c, "langpair": "en|ar", "de": "your-email@example.com"},
+                        params={"q": c, "langpair": "en|ar"},
                         timeout=15,
                     )
                     r.raise_for_status()
