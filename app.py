@@ -788,28 +788,34 @@ def send_nasa_apod():
         def translate_en_to_ar(text):
             if not text:
                 return ""
-            # 1) المحاولة عبر نقطة Google Translate GTX المباشرة
-            try:
-                r = requests.get(
-                    "https://translate.googleapis.com/translate_a/single",
-                    params={"client": "gtx", "sl": "en", "tl": "ar", "dt": "t", "q": text},
-                    headers={"User-Agent": "Mozilla/5.0"},
-                    timeout=15,
-                )
-                r.raise_for_status()
-                parts = r.json()[0]
-                return "".join(p[0] for p in parts if p and p[0])
-            except Exception as g_err:
-                print(f"[Warn] GTX failed: {type(g_err).__name__}: {g_err}")
+            gemini_key = os.environ.get("GEMINI_API_KEY", "")
+            if gemini_key:
+                try:
+                    r = requests.post(
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                        params={"key": gemini_key},
+                        json={
+                            "contents": [{
+                                "parts": [{
+                                    "text": f"ترجم النص الفلكي التالي إلى العربية الفصحى بدقة وبدون أي مقدمات أو تعليقات:\n\n{text}"
+                                }]
+                            }]
+                        },
+                        timeout=20,
+                    )
+                    r.raise_for_status()
+                    return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                except Exception as g_err:
+                    print(f"[Warn] Gemini translate failed: {type(g_err).__name__}: {g_err}")
 
-            # 2) البديل: استدعاء MyMemory API مباشرةً (بأجزاء أصغر من 450 حرف)
+            # بديل احتياطي عبر MyMemory مع بريدك الإلكتروني لتقليل قيود الـ IP
             try:
                 chunks = [text[i:i+450] for i in range(0, min(len(text), 2250), 450)]
                 translated = []
                 for c in chunks:
                     r = requests.get(
                         "https://api.mymemory.translated.net/get",
-                        params={"q": c, "langpair": "en|ar"},
+                        params={"q": c, "langpair": "en|ar", "de": "your-email@example.com"},
                         timeout=15,
                     )
                     r.raise_for_status()
