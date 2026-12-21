@@ -785,13 +785,13 @@ def send_nasa_apod():
         date_str = data.get("date", "")
         lock_file = f"/tmp/apod_sent_{date_str}.lock"
         if date_str:
-        try:
-            # حجز التاريخ ذرياً قبل الترجمة لمنع أي طلب متزامن أو آخر worker
-            fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.close(fd)
-        except FileExistsError:
-            print(f"[Info] APOD for {date_str} already sent or in progress, skipping.")
-            return f"Already sent APOD for {date_str}", 200
+            try:
+                # حجز التاريخ ذرياً قبل الترجمة لمنع أي طلب متزامن أو آخر worker
+                fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.close(fd)
+            except FileExistsError:
+                print(f"[Info] APOD for {date_str} already sent or in progress, skipping.")
+                return f"Already sent APOD for {date_str}", 200
         credit = data.get("copyright", "NASA / APOD").strip()
 
         def translate_en_to_ar_pair(title, explanation):
