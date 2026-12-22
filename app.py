@@ -385,8 +385,52 @@ def get_tier_info(level_int: int):
         return "GOLD", 3000
 
 
+# تجهيز خلفية بطاقة /rank الثابتة مرة واحدة عند الإقلاع
+_RANK_SCALE = 2
+_RANK_W, _RANK_H = 820 * _RANK_SCALE, 260 * _RANK_SCALE
+
+
+def _build_rank_base():
+    S, W, H = _RANK_SCALE, _RANK_W, _RANK_H
+    base = Image.new("RGBA", (W, H), (8, 5, 18, 255))
+
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((-60 * S, -60 * S, 380 * S, 360 * S), fill=(124, 58, 237, 80))
+    gd.ellipse((520 * S, -80 * S, 940 * S, 340 * S), fill=(139, 92, 246, 65))
+    gd.ellipse((260 * S, 140 * S, 680 * S, 320 * S), fill=(37, 99, 235, 50))
+    glow = glow.filter(ImageFilter.GaussianBlur(60 * S))
+    base = Image.alpha_composite(base, glow)
+
+    draw = ImageDraw.Draw(base)
+    pad = 12 * S
+    draw.rounded_rectangle(
+        (pad, pad, W - pad, H - pad),
+        radius=26 * S,
+        outline=(124, 58, 237, 145),
+        width=2 * S,
+    )
+    draw.rounded_rectangle(
+        (pad + 6 * S, pad + 6 * S, W - pad - 6 * S, H - pad - 6 * S),
+        radius=20 * S,
+        outline=(167, 139, 250, 50),
+        width=1 * S,
+    )
+
+    av_size = 150 * S
+    av_x = 52 * S
+    sep_x = av_x + av_size + 38 * S
+    draw.line((sep_x, 52 * S, sep_x, H - 52 * S), fill=(167, 139, 250, 85), width=2 * S)
+    draw.line((sep_x, 82 * S, sep_x, H - 82 * S), fill=(147, 197, 253, 170), width=1 * S)
+    return base
+
+
+RANK_BASE = _build_rank_base()
+
+
 @app.route("/rank")
 def rank_card():
+    t0 = time.perf_counter()
     avatar_url = request.args.get("avatar", "")
     username = request.args.get("name", "Member")
     try:
@@ -398,7 +442,6 @@ def rank_card():
     except (ValueError, TypeError):
         xp = 0
 
-    # تنظيف الاسم لتجنب المربعات الفارغة في خط Montserrat
     clean_name = "".join(ch for ch in username if ord(ch) < 0x10000 and ch.isprintable()).strip()
     if not clean_name:
         clean_name = "Member"
@@ -408,52 +451,28 @@ def rank_card():
     tier = get_tier_colors(level)
     progress = max(0.0, min(1.0, xp / target_xp)) if target_xp > 0 else 0.0
 
-    # دقة مضاعفة (2x) لتنعيم الحواف والتوهج
-    SCALE = 2
-    W, H = 820 * SCALE, 260 * SCALE
+    SCALE = _RANK_SCALE
+    W, H = _RANK_W, _RANK_H
+    base = RANK_BASE.copy()
 
-    # 1. خلفية كونية داكنة مع توهّج السديم (مطابقة لبطاقة /levelup)
-    base = Image.new("RGBA", (W, H), (8, 5, 18, 255))
-
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((-60 * SCALE, -60 * SCALE, 380 * SCALE, 360 * SCALE), fill=(124, 58, 237, 80))
-    gd.ellipse((520 * SCALE, -80 * SCALE, 940 * SCALE, 340 * SCALE), fill=(139, 92, 246, 65))
-    gd.ellipse((260 * SCALE, 140 * SCALE, 680 * SCALE, 320 * SCALE), fill=(37, 99, 235, 50))
-    glow = glow.filter(ImageFilter.GaussianBlur(60 * SCALE))
-    base = Image.alpha_composite(base, glow)
-
-    draw = ImageDraw.Draw(base)
-
-    # 2. الإطار المزدوج لهوية Nebula
-    pad = 12 * SCALE
-    draw.rounded_rectangle(
-        (pad, pad, W - pad, H - pad),
-        radius=26 * SCALE,
-        outline=(124, 58, 237, 145),
-        width=2 * SCALE,
-    )
-    draw.rounded_rectangle(
-        (pad + 6 * SCALE, pad + 6 * SCALE, W - pad - 6 * SCALE, H - pad - 6 * SCALE),
-        radius=20 * SCALE,
-        outline=(167, 139, 250, 50),
-        width=1 * SCALE,
-    )
-
-    # 3. الصورة الرمزية مع حلقة متوهجة بلون الفئة
+    # الصورة الرمزية مع هالة مقصوصة حول الدائرة فقط
     av_size = 150 * SCALE
     av_x = 52 * SCALE
     av_y = (H - av_size) // 2
 
-    av_glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gpad = 40 * SCALE
+    gx1, gy1 = max(0, av_x - gpad), max(0, av_y - gpad)
+    gx2, gy2 = min(W, av_x + av_size + gpad), min(H, av_y + av_size + gpad)
+    av_glow = Image.new("RGBA", (gx2 - gx1, gy2 - gy1), (0, 0, 0, 0))
     avg = ImageDraw.Draw(av_glow)
+    lx, ly = av_x - gx1, av_y - gy1
     avg.ellipse(
-        (av_x - 10 * SCALE, av_y - 10 * SCALE, av_x + av_size + 10 * SCALE, av_y + av_size + 10 * SCALE),
+        (lx - 10 * SCALE, ly - 10 * SCALE, lx + av_size + 10 * SCALE, ly + av_size + 10 * SCALE),
         outline=tier["ring"],
         width=8 * SCALE,
     )
     av_glow = av_glow.filter(ImageFilter.GaussianBlur(12 * SCALE))
-    base = Image.alpha_composite(base, av_glow)
+    base.alpha_composite(av_glow, (gx1, gy1))
 
     if avatar_url:
         try:
@@ -474,17 +493,11 @@ def rank_card():
         width=3 * SCALE,
     )
 
-    # خط فاصل رأسي ناعم
     sep_x = av_x + av_size + 38 * SCALE
-    draw.line((sep_x, 52 * SCALE, sep_x, H - 52 * SCALE), fill=(167, 139, 250, 85), width=2 * SCALE)
-    draw.line((sep_x, 82 * SCALE, sep_x, H - 82 * SCALE), fill=(147, 197, 253, 170), width=1 * SCALE)
-
-    # إحداثيات منطقة النصوص وشريط التقدّم
     content_left = sep_x + 36 * SCALE
     content_right = W - 46 * SCALE
     bar_w = content_right - content_left
 
-    # 4. النصوص العلوية: الاسم يساراً + المستوى والفئة يميناً
     font_name = load_font(32 * SCALE)
     font_tier = load_font(15 * SCALE)
     font_lvl_label = load_font(16 * SCALE)
@@ -492,7 +505,6 @@ def rank_card():
     font_xp = load_font(17 * SCALE)
     font_brand = load_font(13 * SCALE)
 
-    # الاسم (أبيض إلى لافندر)
     draw_luxury_text(
         base,
         (int(content_left + draw.textlength(clean_name, font=font_name) // 2), 82 * SCALE),
@@ -504,7 +516,6 @@ def rank_card():
         glow_radius=4 * SCALE,
     )
 
-    # شارة الفئة أسفل الاسم (BRONZE / SILVER / GOLD)
     draw = ImageDraw.Draw(base)
     draw.text(
         (content_left + 2 * SCALE, 120 * SCALE),
@@ -514,7 +525,6 @@ def rank_card():
         anchor="lm",
     )
 
-    # رقم المستوى يمين البطاقة
     lvl_str = str(level)
     lvl_num_w = int(draw.textlength(lvl_str, font=font_lvl_num))
     lvl_x = content_right - (lvl_num_w // 2)
@@ -537,13 +547,12 @@ def rank_card():
         anchor="rm",
     )
 
-    # 5. شريط تقدّم النقاط (XP Progress Bar)
+    # شريط تقدّم النقاط مع توهج مقصوص حول الشريط فقط
     bar_h = 22 * SCALE
     bar_y1 = 158 * SCALE
     bar_y2 = bar_y1 + bar_h
     bar_r = bar_h // 2
 
-    # خلفية الشريط
     draw.rounded_rectangle(
         (content_left, bar_y1, content_right, bar_y2),
         radius=bar_r,
@@ -552,19 +561,21 @@ def rank_card():
         width=1 * SCALE,
     )
 
-    # الجزء المملوء مع توهّج خفيف
     fill_w = int(bar_w * progress)
     if fill_w > 0:
         fill_w = max(fill_w, bar_h)
-        bar_glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        bpad = 22 * SCALE
+        bx1, by1 = max(0, content_left - bpad), max(0, bar_y1 - bpad)
+        bx2, by2 = min(W, content_left + fill_w + bpad), min(H, bar_y2 + bpad)
+        bar_glow = Image.new("RGBA", (bx2 - bx1, by2 - by1), (0, 0, 0, 0))
         bgd = ImageDraw.Draw(bar_glow)
         bgd.rounded_rectangle(
-            (content_left, bar_y1, content_left + fill_w, bar_y2),
+            (content_left - bx1, bar_y1 - by1, content_left + fill_w - bx1, bar_y2 - by1),
             radius=bar_r,
             fill=tier["ring"],
         )
         bar_glow = bar_glow.filter(ImageFilter.GaussianBlur(7 * SCALE))
-        base = Image.alpha_composite(base, bar_glow)
+        base.alpha_composite(bar_glow, (bx1, by1))
 
         draw = ImageDraw.Draw(base)
         draw.rounded_rectangle(
@@ -573,19 +584,17 @@ def rank_card():
             fill=tier["ring_light"],
         )
 
-    # نص النقاط أسفل الشريط (مثلاً: 1,250 / 5,000 XP)
     xp_text = f"{xp:,} / {target_xp:,} XP"
     pct_text = f"{int(progress * 100)}%"
     draw.text((content_left, bar_y2 + 22 * SCALE), xp_text, font=font_xp, fill=(220, 212, 245, 235), anchor="lm")
     draw.text((content_right, bar_y2 + 22 * SCALE), pct_text, font=font_xp, fill=tier["ring_light"], anchor="rm")
-
-    # توقيع NEBULA الصغير
     draw.text((content_right, H - 30 * SCALE), "NEBULA", font=font_brand, fill=(167, 139, 250, 110), anchor="rm")
 
     final = base.resize((W // SCALE, H // SCALE), Image.LANCZOS)
     output = BytesIO()
-    final.save(output, format="PNG", optimize=True)
+    final.save(output, format="PNG")
     output.seek(0)
+    print(f"[Rank] generated in {time.perf_counter() - t0:.2f}s")
     return send_file(output, mimetype="image/png")
 
 
