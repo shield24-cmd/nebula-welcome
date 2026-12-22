@@ -296,7 +296,7 @@ def levelup_card():
 
     if avatar_url:
         try:
-            resp = requests.get(avatar_url, timeout=8)
+            resp = HTTP_SESSION.get(avatar_url, timeout=5)
             resp.raise_for_status()
             avatar = Image.open(BytesIO(resp.content)).convert("RGBA")
             avatar = avatar.resize((av_size, av_size), Image.LANCZOS)
@@ -457,7 +457,7 @@ def rank_card():
 
     if avatar_url:
         try:
-            resp = requests.get(avatar_url, timeout=8)
+            resp = HTTP_SESSION.get(avatar_url, timeout=5)
             resp.raise_for_status()
             avatar = Image.open(BytesIO(resp.content)).convert("RGBA")
             avatar = avatar.resize((av_size, av_size), Image.LANCZOS)
@@ -620,27 +620,48 @@ def format_arabic_text(text):
     return get_display(arabic_reshaper.reshape(text))
 
 
+# تحميل أصول البانر الفلسفي مرة واحدة عند الإقلاع
+ARABIC_FONT_PATH = "arabic_font.ttf"
+try:
+    with open("quotes.json", "r", encoding="utf-8") as _f:
+        ALL_QUOTES = json.load(_f)
+except Exception:
+    ALL_QUOTES = []
+
+try:
+    PHILOSOPHY_BG = Image.open("philosophy_bg.jpeg").convert("RGBA")
+except Exception:
+    PHILOSOPHY_BG = None
+
+
+@lru_cache(maxsize=16)
+def load_arabic_font(size):
+    return ImageFont.truetype(ARABIC_FONT_PATH, size)
+
+
 def generate_and_send_quote(period):
     if not PHILOSOPHY_WEBHOOK_URL:
         print("[Error] PHILOSOPHY_WEBHOOK_URL not set!")
         return
 
     try:
-        with open("quotes.json", "r", encoding="utf-8") as f:
-            all_quotes = json.load(f)
+        quotes_source = ALL_QUOTES
+        if not quotes_source:
+            with open("quotes.json", "r", encoding="utf-8") as f:
+                quotes_source = json.load(f)
+
         day_of_year = datetime.now(RIYADH_TZ).timetuple().tm_yday
         slot = 0 if period == "morning" else 1
-        chosen = all_quotes[(day_of_year * 2 + slot) % len(all_quotes)]
+        chosen = quotes_source[(day_of_year * 2 + slot) % len(quotes_source)]
 
-        img = Image.open("philosophy_bg.jpeg").convert("RGBA")
+        img = PHILOSOPHY_BG.copy() if PHILOSOPHY_BG is not None else Image.open("philosophy_bg.jpeg").convert("RGBA")
         draw = ImageDraw.Draw(img)
 
-        font_path = "arabic_font.ttf"
         quote_size = max(46, int(img.width * 0.042))
         author_size = max(38, int(img.width * 0.035))
 
-        quote_font = ImageFont.truetype(font_path, quote_size)
-        author_font = ImageFont.truetype(font_path, author_size)
+        quote_font = load_arabic_font(quote_size)
+        author_font = load_arabic_font(author_size)
 
         center_x = img.width // 2
         center_y = int(img.height * 0.42)
@@ -681,19 +702,18 @@ def generate_and_send_quote(period):
         draw.text((author_x + 3, author_y + 3), display_author, fill=(0, 0, 0, 220), font=author_font, direction=draw_dir)
         draw.text((author_x, author_y), display_author, fill=(242, 214, 140, 255), font=author_font, direction=draw_dir)
 
-        output_path = "daily_quote.png"
-        img.convert("RGB").save(output_path, quality=95)
+        output = BytesIO()
+        img.convert("RGB").save(output, format="PNG")
+        output.seek(0)
 
         title_emoji = "✨ **حكمة الصباح**" if period == "morning" else "🌌 **تأملات المساء**"
-        with open(output_path, "rb") as f:
-            files = {"file": (output_path, f, "image/png")}
-            data = {"content": f"{title_emoji} | من حِكَم الفلاسفة في سيرفر **السدم**:"}
-            response = requests.post(PHILOSOPHY_WEBHOOK_URL, data=data, files=files)
+        files = {"file": ("daily_quote.png", output, "image/png")}
+        data = {"content": f"{title_emoji} | من حِكَم الفلاسفة في سيرفر **السدم**:"}
+        response = HTTP_SESSION.post(PHILOSOPHY_WEBHOOK_URL, data=data, files=files, timeout=15)
 
         print(f"[Success] Sent {period} quote (raqm={use_raqm}): {response.status_code}")
     except Exception as e:
         print(f"[Error] Failed to generate/send quote: {e}")
-
 
 @app.route("/test-philosophy")
 def test_philosophy():
