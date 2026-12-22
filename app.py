@@ -643,7 +643,14 @@ def generate_and_send_quote(period):
     if not PHILOSOPHY_WEBHOOK_URL:
         print("[Error] PHILOSOPHY_WEBHOOK_URL not set!")
         return
-
+    today_str = datetime.now(RIYADH_TZ).strftime("%Y-%m-%d")
+    lock_file = f"/tmp/quote_sent_{period}_{today_str}.lock"
+    try:
+        fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+    except FileExistsError:
+        print(f"[Info] {period} quote for {today_str} already sent, skipping.")
+        return
     try:
         quotes_source = ALL_QUOTES
         if not quotes_source:
