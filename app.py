@@ -236,8 +236,52 @@ def welcome_card():
     return send_file(output, mimetype="image/jpeg")
 
 
+# تجهيز خلفية بطاقة /levelup الثابتة مرة واحدة عند الإقلاع
+_LEVELUP_SCALE = 2
+_LEVELUP_W, _LEVELUP_H = 800 * _LEVELUP_SCALE, 260 * _LEVELUP_SCALE
+
+
+def _build_levelup_base():
+    S, W, H = _LEVELUP_SCALE, _LEVELUP_W, _LEVELUP_H
+    base = Image.new("RGBA", (W, H), (8, 5, 18, 255))
+
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((-60 * S, -60 * S, 380 * S, 360 * S), fill=(124, 58, 237, 80))
+    gd.ellipse((500 * S, -80 * S, 920 * S, 340 * S), fill=(139, 92, 246, 65))
+    gd.ellipse((260 * S, 140 * S, 660 * S, 320 * S), fill=(37, 99, 235, 50))
+    glow = glow.filter(ImageFilter.GaussianBlur(60 * S))
+    base = Image.alpha_composite(base, glow)
+
+    draw = ImageDraw.Draw(base)
+    pad = 12 * S
+    draw.rounded_rectangle(
+        (pad, pad, W - pad, H - pad),
+        radius=26 * S,
+        outline=(124, 58, 237, 145),
+        width=2 * S,
+    )
+    draw.rounded_rectangle(
+        (pad + 6 * S, pad + 6 * S, W - pad - 6 * S, H - pad - 6 * S),
+        radius=20 * S,
+        outline=(167, 139, 250, 50),
+        width=1 * S,
+    )
+
+    av_size = 152 * S
+    av_x = 56 * S
+    sep_x = av_x + av_size + 44 * S
+    draw.line((sep_x, 52 * S, sep_x, H - 52 * S), fill=(167, 139, 250, 85), width=2 * S)
+    draw.line((sep_x, 82 * S, sep_x, H - 82 * S), fill=(147, 197, 253, 170), width=1 * S)
+    return base
+
+
+LEVELUP_BASE = _build_levelup_base()
+
+
 @app.route("/levelup")
 def levelup_card():
+    t0 = time.perf_counter()
     avatar_url = request.args.get("avatar", "")
     raw_level = request.args.get("level", "1")
     try:
@@ -247,52 +291,28 @@ def levelup_card():
 
     tier = get_tier_colors(level)
 
-    # دقة مضاعفة (2x) لتنعيم الحواف والتوهج ثم تصغيرها للإخراج النهائي
-    SCALE = 2
-    W, H = 800 * SCALE, 260 * SCALE
+    SCALE = _LEVELUP_SCALE
+    W, H = _LEVELUP_W, _LEVELUP_H
+    base = LEVELUP_BASE.copy()
 
-    # 1. خلفية كونية داكنة مع توهّج السديم (Nebula)
-    base = Image.new("RGBA", (W, H), (8, 5, 18, 255))
-
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((-60 * SCALE, -60 * SCALE, 380 * SCALE, 360 * SCALE), fill=(124, 58, 237, 80))
-    gd.ellipse((500 * SCALE, -80 * SCALE, 920 * SCALE, 340 * SCALE), fill=(139, 92, 246, 65))
-    gd.ellipse((260 * SCALE, 140 * SCALE, 660 * SCALE, 320 * SCALE), fill=(37, 99, 235, 50))
-    glow = glow.filter(ImageFilter.GaussianBlur(60 * SCALE))
-    base = Image.alpha_composite(base, glow)
-
-    draw = ImageDraw.Draw(base)
-
-    # 2. إطار خارجي وداخلي مزدوج لهوية Nebula
-    pad = 12 * SCALE
-    draw.rounded_rectangle(
-        (pad, pad, W - pad, H - pad),
-        radius=26 * SCALE,
-        outline=(124, 58, 237, 145),
-        width=2 * SCALE,
-    )
-    draw.rounded_rectangle(
-        (pad + 6 * SCALE, pad + 6 * SCALE, W - pad - 6 * SCALE, H - pad - 6 * SCALE),
-        radius=20 * SCALE,
-        outline=(167, 139, 250, 50),
-        width=1 * SCALE,
-    )
-
-    # 3. دائرة الصورة الرمزية مع هالة متوهّجة بلون الفئة
+    # دائرة الصورة الرمزية مع هالة مقصوصة حول الدائرة فقط
     av_size = 152 * SCALE
     av_x = 56 * SCALE
     av_y = (H - av_size) // 2
 
-    av_glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gpad = 40 * SCALE
+    gx1, gy1 = max(0, av_x - gpad), max(0, av_y - gpad)
+    gx2, gy2 = min(W, av_x + av_size + gpad), min(H, av_y + av_size + gpad)
+    av_glow = Image.new("RGBA", (gx2 - gx1, gy2 - gy1), (0, 0, 0, 0))
     avg = ImageDraw.Draw(av_glow)
+    lx, ly = av_x - gx1, av_y - gy1
     avg.ellipse(
-        (av_x - 10 * SCALE, av_y - 10 * SCALE, av_x + av_size + 10 * SCALE, av_y + av_size + 10 * SCALE),
+        (lx - 10 * SCALE, ly - 10 * SCALE, lx + av_size + 10 * SCALE, ly + av_size + 10 * SCALE),
         outline=tier["ring"],
         width=8 * SCALE,
     )
     av_glow = av_glow.filter(ImageFilter.GaussianBlur(12 * SCALE))
-    base = Image.alpha_composite(base, av_glow)
+    base.alpha_composite(av_glow, (gx1, gy1))
 
     if avatar_url:
         try:
@@ -314,12 +334,8 @@ def levelup_card():
         width=3 * SCALE,
     )
 
-    # خط فاصل رأسي مضيء بين الصورة والنصوص
+    pad = 12 * SCALE
     sep_x = av_x + av_size + 44 * SCALE
-    draw.line((sep_x, 52 * SCALE, sep_x, H - 52 * SCALE), fill=(167, 139, 250, 85), width=2 * SCALE)
-    draw.line((sep_x, 82 * SCALE, sep_x, H - 82 * SCALE), fill=(147, 197, 253, 170), width=1 * SCALE)
-
-    # 4. النصوص بالترتيب المطلوب مع خط المشروع الفاخر (Style 3)
     font_title = load_font(44 * SCALE)
     font_sub = load_font(20 * SCALE)
     font_lvl = load_font(74 * SCALE)
@@ -327,7 +343,6 @@ def levelup_card():
 
     text_cx = sep_x + (W - pad - sep_x) // 2
 
-    # السطر الأول: LEVEL UP!
     draw_luxury_text(
         base,
         (text_cx, 68 * SCALE),
@@ -339,7 +354,6 @@ def levelup_card():
         glow_radius=5 * SCALE,
     )
 
-    # السطر الثاني: YOU REACHED LEVEL
     draw_luxury_text(
         base,
         (text_cx, 118 * SCALE),
@@ -351,7 +365,6 @@ def levelup_card():
         glow_radius=3 * SCALE,
     )
 
-    # السطر الثالث: رقم المستوى وحده بحجم أكبر وتدرّج بلون الفئة
     draw_luxury_text(
         base,
         (text_cx, 180 * SCALE),
@@ -363,15 +376,14 @@ def levelup_card():
         glow_radius=6 * SCALE,
     )
 
-    # توقيع NEBULA في الزاوية السفلية
     draw = ImageDraw.Draw(base)
     draw.text((W - 44 * SCALE, H - 36 * SCALE), "NEBULA", font=font_brand, fill=(167, 139, 250, 120), anchor="rm")
 
-    # تصغير الصورة للدقة النهائية بجودة عالية
     final = base.resize((W // SCALE, H // SCALE), Image.LANCZOS)
     output = BytesIO()
-    final.save(output, format="PNG", optimize=True)
+    final.save(output, format="PNG")
     output.seek(0)
+    print(f"[LevelUp] generated in {time.perf_counter() - t0:.2f}s")
     return send_file(output, mimetype="image/png")
 
 
