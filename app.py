@@ -17,6 +17,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter, features
 
 app = Flask(__name__)
 
+@app.route("/health")
+def health():
+    return "ok", 200
+    
 TEMPLATE_PATH = "template.jpeg"
 FONT_PATH = "font.ttf"
 
