@@ -8,13 +8,17 @@ import time
 from functools import lru_cache
 from io import BytesIO
 from datetime import datetime, timezone, timedelta
+import hmac
+import hashlib
+import secrets
+import sqlite3
 
 import requests
 import arabic_reshaper
 from bidi.algorithm import get_display
 from apscheduler.schedulers.background import BackgroundScheduler
 from pytz import timezone as pytz_timezone
-from flask import Flask, request, send_file
+from flask import Flask, request, send_file, jsonify
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, features
 
 app = Flask(__name__)
@@ -952,7 +956,650 @@ def send_nasa_apod():
 def send_apod_route():
     return send_nasa_apod()
 
+# --- إعدادات نظام التحقق (CAPTCHA + سؤال رياضي/منطقي) ---
+CAPTCHA_SECRET = os.environ.get("CAPTCHA_SECRET", "").strip()
+CAPTCHA_BASE_URL = os.environ.get(
+    "RENDER_EXTERNAL_URL", "https://nebula-welcome.onrender.com"
+).rstrip("/")
+CAPTCHA_DB_PATH = "/tmp/nebula_captcha.db"
 
+CAPTCHA_ALPHABET = "ABCDEFGHJKMNPRSTUVWXYZ23456789"
+CAPTCHA_CODE_LEN = 6
+CAPTCHA_TTL = 120                 # صلاحية التحدّي: دقيقتان
+CAPTCHA_MAX_ATTEMPTS = 3          # 3 محاولات لكل جلسة
+CAPTCHA_REFRESH_COOLDOWN = 15     # مهلة تحديث الصورة: 15 ثانية
+CAPTCHA_FAIL_COOLDOWN = 60        # مهلة الحظر بعد استنفاد المحاولات: 60 ثانية
+
+_ARABIC_DIGITS_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_CHALLENGE_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
+
+
+def _get_captcha_db():
+    """فتح قاعدة SQLite في /tmp بأمان مع تعدد عمّال gunicorn"""
+    last_err = None
+    for _ in range(3):
+        try:
+            conn = sqlite3.connect(CAPTCHA_DB_PATH, timeout=10.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA busy_timeout=5000;")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS captcha_challenges (
+                    user_id TEXT PRIMARY KEY,
+                    challenge_id TEXT UNIQUE NOT NULL,
+                    code_hash TEXT NOT NULL,
+                    answer_hash TEXT NOT NULL,
+                    code_plain TEXT NOT NULL,
+                    question_type TEXT NOT NULL,
+                    question_label TEXT NOT NULL,
+                    question_expr TEXT NOT NULL,
+                    render_seed INTEGER NOT NULL,
+                    attempts_left INTEGER NOT NULL,
+                    attempts_used INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL,
+                    expires_at REAL NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS captcha_cooldowns (
+                    user_id TEXT PRIMARY KEY,
+                    refresh_after REAL NOT NULL DEFAULT 0,
+                    fail_until REAL NOT NULL DEFAULT 0
+                )
+                """
+            )
+            conn.commit()
+            return conn
+        except sqlite3.OperationalError as e:
+            last_err = e
+            if "locked" in str(e).lower():
+                time.sleep(0.1)
+                continue
+            raise
+    raise last_err
+
+
+def _captcha_hash(challenge_id: str, value: str) -> str:
+    return hmac.new(
+        CAPTCHA_SECRET.encode("utf-8"),
+        f"{challenge_id}:{value}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _check_captcha_auth():
+    """التحقق من مفتاح X-Captcha-Key أو Authorization: Bearer"""
+    if not CAPTCHA_SECRET:
+        return False, (
+            jsonify({
+                "ok": False,
+                "status": "server_misconfigured",
+                "message": "CAPTCHA_SECRET is not set on server.",
+            }),
+            500,
+        )
+
+    provided = request.headers.get("X-Captcha-Key", "").strip()
+    if not provided:
+        auth_header = request.headers.get("Authorization", "").strip()
+        if auth_header.lower().startswith("bearer "):
+            provided = auth_header[7:].strip()
+
+    if not provided or not hmac.compare_digest(
+        provided.encode("utf-8"), CAPTCHA_SECRET.encode("utf-8")
+    ):
+        return False, (
+            jsonify({"ok": False, "status": "unauthorized", "message": "Invalid key."}),
+            401,
+        )
+    return True, None
+
+
+def _get_req_payload():
+    data = request.get_json(silent=True)
+    if isinstance(data, dict):
+        return data
+    return request.form.to_dict() if request.form else {}
+
+
+def _normalize_code(raw) -> str:
+    text = str(raw or "").translate(_ARABIC_DIGITS_MAP)
+    return re.sub(r"[\s\-]+", "", text).upper()
+
+
+def _normalize_answer(raw) -> str:
+    text = str(raw or "").translate(_ARABIC_DIGITS_MAP)
+    return re.sub(r"[\s,،]+", "", text).strip()
+
+
+def _parse_bool(val) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val or "").strip().lower() in ("1", "true", "yes")
+
+
+def _cleanup_captcha_db(conn, now: float):
+    conn.execute("DELETE FROM captcha_challenges WHERE expires_at < ?", (now - 3600,))
+    conn.execute(
+        "DELETE FROM captcha_cooldowns WHERE refresh_after < ? AND fail_until < ?",
+        (now, now),
+    )
+
+
+def _generate_math_question(rng: random.Random):
+    """توليد سؤال رياضي/منطقي عشوائي بإجابة عددية صحيحة غير ملتبسة"""
+    q_type = rng.choice([
+        "add", "sub", "mul", "two_step",
+        "seq_add", "seq_sub", "seq_mul",
+        "max_num", "min_num",
+    ])
+
+    if q_type == "add":
+        a = rng.randint(6, 29)
+        b = rng.randint(4, 19)
+        return q_type, "احسب ناتج الجمع", f"{a} + {b} = ?", str(a + b)
+
+    if q_type == "sub":
+        a = rng.randint(15, 39)
+        b = rng.randint(4, a - 3)
+        return q_type, "احسب ناتج الطرح", f"{a} - {b} = ?", str(a - b)
+
+    if q_type == "mul":
+        a = rng.randint(3, 9)
+        b = rng.randint(2, 9)
+        return q_type, "احسب ناتج الضرب", f"{a} x {b} = ?", str(a * b)
+
+    if q_type == "two_step":
+        a = rng.randint(2, 7)
+        b = rng.randint(2, 6)
+        c = rng.randint(2, 4)
+        return q_type, "احسب الناتج (الأقواس أولاً)", f"({a} + {b}) x {c} = ?", str((a + b) * c)
+
+    if q_type == "seq_add":
+        start = rng.randint(2, 15)
+        step = rng.randint(2, 8)
+        terms = [start, start + step, start + 2 * step]
+        expr = "SEQ:" + ",".join(str(t) for t in terms) + ",?"
+        return q_type, "ما العدد التالي؟ (من اليسار لليمين)", expr, str(start + 3 * step)
+
+    if q_type == "seq_sub":
+        step = rng.randint(2, 6)
+        ans = rng.randint(2, 12)
+        terms = [ans + 3 * step, ans + 2 * step, ans + step]
+        expr = "SEQ:" + ",".join(str(t) for t in terms) + ",?"
+        return q_type, "ما العدد التالي؟ (من اليسار لليمين)", expr, str(ans)
+
+    if q_type == "seq_mul":
+        start = rng.choice([2, 3, 4])
+        terms = [start, start * 2, start * 4]
+        expr = "SEQ:" + ",".join(str(t) for t in terms) + ",?"
+        return q_type, "ما العدد التالي؟ (من اليسار لليمين)", expr, str(start * 8)
+
+    if q_type == "max_num":
+        nums = rng.sample(range(5, 50), 4)
+        return q_type, "ما هو أكبر عدد؟", "  |  ".join(str(n) for n in nums), str(max(nums))
+
+    nums = rng.sample(range(5, 50), 4)
+    return "min_num", "ما هو أصغر عدد؟", "  |  ".join(str(n) for n in nums), str(min(nums))
+
+
+def _draw_right_arrow(draw, x1: int, x2: int, y: int, color):
+    draw.line([(x1, y), (x2 - 8, y)], fill=color, width=3)
+    draw.polygon([(x2, y), (x2 - 11, y - 6), (x2 - 11, y + 6)], fill=color)
+
+
+def _render_captcha_png(code: str, question_label: str, question_expr: str, render_seed: int) -> BytesIO:
+    rng = random.Random(render_seed)
+    W, H = 760, 420
+    base = Image.new("RGBA", (W, H), (10, 8, 26, 255))
+
+    # هالات لونية هادئة متناسقة مع هوية NEBULA
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((-80, -60, 340, 300), fill=(124, 58, 237, 65))
+    gd.ellipse((460, 120, 860, 480), fill=(37, 99, 235, 55))
+    glow = glow.filter(ImageFilter.GaussianBlur(50))
+    base = Image.alpha_composite(base, glow)
+
+    draw = ImageDraw.Draw(base)
+
+    # نجوم خفيفة جداً في الخلفية
+    for _ in range(45):
+        sx = rng.randint(12, W - 12)
+        sy = rng.randint(12, H - 12)
+        sr = rng.choice([1, 1, 2])
+        sa = rng.randint(50, 130)
+        draw.ellipse((sx, sy, sx + sr, sy + sr), fill=(220, 230, 255, sa))
+
+    # إطار خارجي
+    draw.rounded_rectangle(
+        (10, 10, W - 10, H - 10),
+        radius=20,
+        outline=(124, 58, 237, 165),
+        width=2,
+    )
+
+    # عنوان علوي
+    font_header = load_font(14)
+    draw.text(
+        (W // 2, 26),
+        "NEBULA  •  VERIFICATION",
+        font=font_header,
+        fill=(186, 164, 255, 225),
+        anchor="mm",
+    )
+
+    # --- اللوحة العلوية: رمز الـ CAPTCHA ---
+    panel_top = (36, 48, 724, 214)
+    draw.rounded_rectangle(
+        panel_top,
+        radius=16,
+        fill=(18, 15, 42, 235),
+        outline=(167, 139, 250, 95),
+        width=1,
+    )
+
+    # نقاط وخطوط تشويش خفيفة خلف الحروف
+    for _ in range(55):
+        dx = rng.randint(44, 716)
+        dy = rng.randint(56, 206)
+        dr = rng.choice([1, 2])
+        draw.ellipse(
+            (dx, dy, dx + dr, dy + dr),
+            fill=(rng.randint(130, 220), rng.randint(120, 210), rng.randint(200, 255), 85),
+        )
+
+    line_palette = [(124, 58, 237, 110), (96, 165, 250, 95), (245, 185, 66, 85)]
+    for _ in range(3):
+        pts = [(rng.randint(44, 160), rng.randint(60, 202))]
+        for seg in range(1, 5):
+            pts.append((44 + seg * 168 + rng.randint(-20, 20), rng.randint(60, 202)))
+        draw.line(pts, fill=rng.choice(line_palette), width=2)
+
+    char_palette = [
+        (240, 248, 255, 255),
+        (216, 196, 255, 255),
+        (165, 216, 255, 255),
+        (255, 230, 155, 255),
+        (185, 250, 225, 255),
+    ]
+    font_code = load_font(58)
+    for i, ch in enumerate(code):
+        tile = Image.new("RGBA", (108, 108), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile)
+        color = rng.choice(char_palette)
+        td.text((56, 56), ch, font=font_code, fill=(0, 0, 0, 190), anchor="mm")
+        td.text((54, 54), ch, font=font_code, fill=color, anchor="mm")
+        rotated = tile.rotate(rng.randint(-18, 18), resample=Image.BICUBIC, expand=True)
+        cx = 115 + i * 106 + rng.randint(-5, 5)
+        cy = 131 + rng.randint(-8, 8)
+        px = cx - rotated.width // 2
+        py = cy - rotated.height // 2
+        base.alpha_composite(rotated, (px, py))
+
+    # خطان خفيفان فوق الحروف لإعاقة القراءة الآلية فقط
+    draw = ImageDraw.Draw(base)
+    for _ in range(2):
+        y1 = rng.randint(78, 185)
+        y2 = rng.randint(78, 185)
+        draw.line([(46, y1), (714, y2)], fill=(196, 181, 253, 85), width=2)
+
+    # --- اللوحة السفلية: السؤال الرياضي/المنطقي ---
+    panel_bot = (36, 232, 724, 386)
+    draw.rounded_rectangle(
+        panel_bot,
+        radius=16,
+        fill=(16, 20, 48, 240),
+        outline=(96, 165, 250, 110),
+        width=1,
+    )
+
+    for _ in range(32):
+        dx = rng.randint(44, 716)
+        dy = rng.randint(240, 378)
+        draw.ellipse((dx, dy, dx + 2, dy + 2), fill=(160, 185, 255, 55))
+
+    use_raqm = features.check("raqm")
+    draw_dir = "rtl" if use_raqm else "ltr"
+    try:
+        font_ar = load_arabic_font(26)
+    except Exception:
+        font_ar = load_font(22)
+
+    display_label = question_label if use_raqm else format_arabic_text(question_label)
+    ar_bbox = draw.textbbox((0, 0), display_label, font=font_ar, direction=draw_dir)
+    tw = ar_bbox[2] - ar_bbox[0]
+    lx = (W - tw) // 2 - ar_bbox[0]
+    ly = 270 - (ar_bbox[1] + ar_bbox[3]) // 2
+    draw.text((lx + 1, ly + 1), display_label, font=font_ar, fill=(0, 0, 0, 185), direction=draw_dir)
+    draw.text((lx, ly), display_label, font=font_ar, fill=(215, 228, 255, 255), direction=draw_dir)
+
+    # رسم التعبير الرياضي بأرقام إنجليزية مستقلة LTR لتجنّب انقلاب الإشارات
+    if question_expr.startswith("SEQ:"):
+        parts = question_expr[4:].split(",")
+        centers = [170, 310, 450, 590]
+        font_seq = load_font(42)
+        for idx, item in enumerate(parts):
+            cx = centers[idx]
+            is_q = item == "?"
+            color = (255, 215, 110, 255) if is_q else (245, 248, 255, 255)
+            draw.text((cx + 2, 338), item, font=font_seq, fill=(0, 0, 0, 190), anchor="mm")
+            draw.text((cx, 336), item, font=font_seq, fill=color, anchor="mm")
+            if idx < len(parts) - 1:
+                _draw_right_arrow(draw, cx + 44, centers[idx + 1] - 44, 336, (167, 139, 250, 235))
+    else:
+        expr_size = 36 if len(question_expr) > 16 else 44
+        font_expr = load_font(expr_size)
+        draw.text((W // 2 + 2, 338), question_expr, font=font_expr, fill=(0, 0, 0, 195), anchor="mm")
+        draw.text((W // 2, 336), question_expr, font=font_expr, fill=(255, 228, 140, 255), anchor="mm")
+
+    # تذييل
+    font_footer = load_font(12)
+    draw.text(
+        (W // 2, 403),
+        "AHMOSE BOT  •  VALID FOR 2 MINUTES",
+        font=font_footer,
+        fill=(167, 139, 250, 155),
+        anchor="mm",
+    )
+
+    output = BytesIO()
+    base.convert("RGB").save(output, format="PNG")
+    output.seek(0)
+    return output
+
+
+@app.route("/captcha/create", methods=["POST"])
+def captcha_create():
+    ok, err_resp = _check_captcha_auth()
+    if not ok:
+        return err_resp
+
+    payload = _get_req_payload()
+    user_id = str(payload.get("user_id", "")).strip()
+    is_refresh = _parse_bool(payload.get("refresh", False))
+
+    if not user_id.isdigit():
+        return jsonify({
+            "ok": False,
+            "status": "bad_request",
+            "message": "معرّف المستخدم (user_id) غير صالح.",
+        }), 400
+
+    now = time.time()
+    conn = _get_captcha_db()
+    try:
+        _cleanup_captcha_db(conn, now)
+
+        cd = conn.execute(
+            "SELECT refresh_after, fail_until FROM captcha_cooldowns WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if cd and now < cd["fail_until"]:
+            retry_after = max(1, int(cd["fail_until"] - now + 0.999))
+            conn.commit()
+            return jsonify({
+                "ok": False,
+                "status": "cooldown",
+                "retry_after": retry_after,
+                "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية ثم أعد المحاولة.",
+            })
+
+        existing = conn.execute(
+            "SELECT * FROM captcha_challenges WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+
+        if existing and now < existing["expires_at"]:
+            if not is_refresh:
+                conn.commit()
+                cid = existing["challenge_id"]
+                return jsonify({
+                    "ok": True,
+                    "status": "reused",
+                    "reused": True,
+                    "challenge_id": cid,
+                    "image_url": f"{CAPTCHA_BASE_URL}/captcha/image/{cid}.png",
+                    "expires_at": int(existing["expires_at"]),
+                    "expires_in": max(1, int(existing["expires_at"] - now)),
+                    "attempts_left": int(existing["attempts_left"]),
+                    "message": "لديك تحدٍّ نشط بالفعل، اقرأ الرمز والسؤال من الصورة وأدخلهما.",
+                })
+            if cd and now < cd["refresh_after"]:
+                retry_after = max(1, int(cd["refresh_after"] - now + 0.999))
+                conn.commit()
+                return jsonify({
+                    "ok": False,
+                    "status": "refresh_cooldown",
+                    "retry_after": retry_after,
+                    "message": f"يمكنك تحديث الصورة بعد {retry_after} ثانية.",
+                })
+
+        rng = random.SystemRandom()
+        challenge_id = secrets.token_urlsafe(20)
+        code = "".join(rng.choice(CAPTCHA_ALPHABET) for _ in range(CAPTCHA_CODE_LEN))
+        q_type, q_label, q_expr, q_ans = _generate_math_question(rng)
+        render_seed = secrets.randbelow(2 ** 31)
+        expires_at = now + CAPTCHA_TTL
+
+        code_hash = _captcha_hash(challenge_id, f"code:{code}")
+        answer_hash = _captcha_hash(challenge_id, f"ans:{q_ans}")
+
+        conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
+        conn.execute(
+            """
+            INSERT INTO captcha_challenges (
+                user_id, challenge_id, code_hash, answer_hash, code_plain,
+                question_type, question_label, question_expr, render_seed,
+                attempts_left, attempts_used, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+            """,
+            (
+                user_id, challenge_id, code_hash, answer_hash, code,
+                q_type, q_label, q_expr, render_seed,
+                CAPTCHA_MAX_ATTEMPTS, now, expires_at,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO captcha_cooldowns (user_id, refresh_after, fail_until)
+            VALUES (?, ?, COALESCE((SELECT fail_until FROM captcha_cooldowns WHERE user_id = ?), 0))
+            ON CONFLICT(user_id) DO UPDATE SET refresh_after = excluded.refresh_after
+            """,
+            (user_id, now + CAPTCHA_REFRESH_COOLDOWN, user_id),
+        )
+        conn.commit()
+
+        return jsonify({
+            "ok": True,
+            "status": "created",
+            "reused": False,
+            "challenge_id": challenge_id,
+            "image_url": f"{CAPTCHA_BASE_URL}/captcha/image/{challenge_id}.png",
+            "expires_at": int(expires_at),
+            "expires_in": CAPTCHA_TTL,
+            "attempts_left": CAPTCHA_MAX_ATTEMPTS,
+            "question_type": q_type,
+            "message": "اقرأ رمز التحقق والسؤال من الصورة وأدخلهما قبل انتهاء الوقت.",
+        })
+    finally:
+        conn.close()
+
+
+@app.route("/captcha/image/<challenge_id>.png", methods=["GET"])
+def captcha_image(challenge_id: str):
+    if not _CHALLENGE_ID_RE.match(challenge_id):
+        return "Not found", 404
+
+    now = time.time()
+    conn = _get_captcha_db()
+    try:
+        row = conn.execute(
+            """
+            SELECT code_plain, question_label, question_expr, render_seed, expires_at
+            FROM captcha_challenges WHERE challenge_id = ?
+            """,
+            (challenge_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not row or now > row["expires_at"]:
+        return "Expired or not found", 404
+
+    png_io = _render_captcha_png(
+        row["code_plain"],
+        row["question_label"],
+        row["question_expr"],
+        int(row["render_seed"]),
+    )
+    resp = send_file(png_io, mimetype="image/png")
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
+
+
+@app.route("/captcha/verify", methods=["POST"])
+def captcha_verify():
+    ok, err_resp = _check_captcha_auth()
+    if not ok:
+        return err_resp
+
+    payload = _get_req_payload()
+    user_id = str(payload.get("user_id", "")).strip()
+    user_code = _normalize_code(payload.get("code", ""))
+    user_answer = _normalize_answer(payload.get("answer", ""))
+    req_cid = str(payload.get("challenge_id", "")).strip()
+
+    if not user_id.isdigit():
+        return jsonify({
+            "ok": False,
+            "status": "bad_request",
+            "message": "معرّف المستخدم (user_id) غير صالح.",
+        }), 400
+
+    now = time.time()
+    conn = _get_captcha_db()
+    try:
+        cd = conn.execute(
+            "SELECT fail_until FROM captcha_cooldowns WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if cd and now < cd["fail_until"]:
+            retry_after = max(1, int(cd["fail_until"] - now + 0.999))
+            return jsonify({
+                "ok": False,
+                "status": "cooldown",
+                "retry_after": retry_after,
+                "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية.",
+            })
+
+        row = conn.execute(
+            "SELECT * FROM captcha_challenges WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if not row:
+            return jsonify({
+                "ok": False,
+                "status": "no_session",
+                "message": "لا توجد جلسة تحقق نشطة. اضغط «بدء التحقق» للحصول على صورة جديدة.",
+            })
+
+        if now > row["expires_at"]:
+            conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
+            conn.commit()
+            return jsonify({
+                "ok": False,
+                "status": "expired",
+                "message": "انتهت صلاحية الصورة. اضغط «بدء التحقق» لإنشاء صورة جديدة.",
+            })
+
+        cid = row["challenge_id"]
+        if req_cid and req_cid != cid:
+            return jsonify({
+                "ok": False,
+                "status": "challenge_mismatch",
+                "message": "هذه الجلسة لم تعد الحالية. استخدم آخر صورة ظهرت لك.",
+            })
+
+        code_ok = hmac.compare_digest(
+            _captcha_hash(cid, f"code:{user_code}"), row["code_hash"]
+        )
+        ans_ok = hmac.compare_digest(
+            _captcha_hash(cid, f"ans:{user_answer}"), row["answer_hash"]
+        )
+
+        attempts_used = int(row["attempts_used"]) + 1
+        duration = max(0, int(now - row["created_at"]))
+
+        if code_ok and ans_ok:
+            conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM captcha_cooldowns WHERE user_id = ?", (user_id,))
+            conn.commit()
+            return jsonify({
+                "ok": True,
+                "status": "verified",
+                "attempts_used": attempts_used,
+                "max_attempts": CAPTCHA_MAX_ATTEMPTS,
+                "duration_seconds": duration,
+                "question_type": row["question_type"],
+                "message": "تم التحقق بنجاح! أهلاً بك في سيرفر NEBULA.",
+            })
+
+        attempts_left = max(0, int(row["attempts_left"]) - 1)
+        if attempts_left <= 0:
+            conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
+            conn.execute(
+                """
+                INSERT INTO captcha_cooldowns (user_id, refresh_after, fail_until)
+                VALUES (?, 0, ?)
+                ON CONFLICT(user_id) DO UPDATE SET fail_until = excluded.fail_until
+                """,
+                (user_id, now + CAPTCHA_FAIL_COOLDOWN),
+            )
+            conn.commit()
+            return jsonify({
+                "ok": False,
+                "status": "exhausted",
+                "attempts_used": attempts_used,
+                "max_attempts": CAPTCHA_MAX_ATTEMPTS,
+                "duration_seconds": duration,
+                "retry_after": CAPTCHA_FAIL_COOLDOWN,
+                "message": f"استنفدت المحاولات الثلاث. انتظر {CAPTCHA_FAIL_COOLDOWN} ثانية ثم أعد البدء.",
+            })
+
+        conn.execute(
+            """
+            UPDATE captcha_challenges
+            SET attempts_left = ?, attempts_used = ?
+            WHERE user_id = ?
+            """,
+            (attempts_left, attempts_used, user_id),
+        )
+        conn.commit()
+
+        if not code_ok and not ans_ok:
+            hint = "الرمز وإجابة السؤال غير صحيحين"
+        elif not code_ok:
+            hint = "رمز الصورة غير مطابق"
+        else:
+            hint = "إجابة السؤال الرياضي/المنطقي غير صحيحة"
+
+        return jsonify({
+            "ok": False,
+            "status": "wrong_answer",
+            "code_ok": code_ok,
+            "answer_ok": ans_ok,
+            "attempts_used": attempts_used,
+            "attempts_left": attempts_left,
+            "max_attempts": CAPTCHA_MAX_ATTEMPTS,
+            "message": f"{hint}. تبقّت لك {attempts_left} محاولة/محاولات.",
+        })
+    finally:
+        conn.close()
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port)
