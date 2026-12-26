@@ -964,7 +964,7 @@ CAPTCHA_BASE_URL = os.environ.get(
 CAPTCHA_DB_PATH = "/tmp/nebula_captcha.db"
 
 CAPTCHA_ALPHABET = "ABCDEFGHJKMNPRSTUVWXYZ23456789"
-CAPTCHA_CODE_LEN = 6
+CAPTCHA_CODE_LEN = 4
 CAPTCHA_TTL = 120                 # صلاحية التحدّي: دقيقتان
 CAPTCHA_MAX_ATTEMPTS = 3          # 3 محاولات لكل جلسة
 CAPTCHA_REFRESH_COOLDOWN = 15     # مهلة تحديث الصورة: 15 ثانية
@@ -1234,7 +1234,9 @@ def _render_captcha_png(code: str, question_label: str, question_expr: str, rend
         td.text((56, 56), ch, font=font_code, fill=(0, 0, 0, 190), anchor="mm")
         td.text((54, 54), ch, font=font_code, fill=color, anchor="mm")
         rotated = tile.rotate(rng.randint(-18, 18), resample=Image.BICUBIC, expand=True)
-        cx = 115 + i * 106 + rng.randint(-5, 5)
+        spacing = 130 if len(code) <= 4 else 106
+        start_x = (W - (len(code) - 1) * spacing) // 2
+        cx = start_x + i * spacing + rng.randint(-5, 5)
         cy = 131 + rng.randint(-8, 8)
         px = cx - rotated.width // 2
         py = cy - rotated.height // 2
