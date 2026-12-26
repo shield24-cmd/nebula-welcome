@@ -1090,60 +1090,36 @@ def _cleanup_captcha_db(conn, now: float):
 
 
 def _generate_math_question(rng: random.Random):
-    """توليد سؤال رياضي/منطقي عشوائي بإجابة عددية صحيحة غير ملتبسة"""
-    q_type = rng.choice([
-        "add", "sub", "mul", "two_step",
-        "seq_add", "seq_sub", "seq_mul",
-        "max_num", "min_num",
-    ])
+    """توليد سؤال حسابي بسيط بإجابة عددية صحيحة"""
+    q_type = rng.choice(["add", "sub", "mul"])
 
     if q_type == "add":
-        a = rng.randint(6, 29)
-        b = rng.randint(4, 19)
+        a = rng.randint(5, 25)
+        b = rng.randint(3, 15)
         return q_type, "احسب ناتج الجمع", f"{a} + {b} = ?", str(a + b)
 
     if q_type == "sub":
-        a = rng.randint(15, 39)
-        b = rng.randint(4, a - 3)
+        a = rng.randint(12, 35)
+        b = rng.randint(3, a - 2)
         return q_type, "احسب ناتج الطرح", f"{a} - {b} = ?", str(a - b)
 
-    if q_type == "mul":
-        a = rng.randint(3, 9)
-        b = rng.randint(2, 9)
-        return q_type, "احسب ناتج الضرب", f"{a} x {b} = ?", str(a * b)
+    a = rng.randint(2, 9)
+    b = rng.randint(2, 9)
+    return q_type, "احسب ناتج الضرب", f"{a} x {b} = ?", str(a * b)
 
-    if q_type == "two_step":
-        a = rng.randint(2, 7)
-        b = rng.randint(2, 6)
-        c = rng.randint(2, 4)
-        return q_type, "احسب الناتج (الأقواس أولاً)", f"({a} + {b}) x {c} = ?", str((a + b) * c)
 
-    if q_type == "seq_add":
-        start = rng.randint(2, 15)
-        step = rng.randint(2, 8)
-        terms = [start, start + step, start + 2 * step]
-        expr = "SEQ:" + ",".join(str(t) for t in terms) + ",?"
-        return q_type, "ما العدد التالي؟ (من اليسار لليمين)", expr, str(start + 3 * step)
-
-    if q_type == "seq_sub":
-        step = rng.randint(2, 6)
-        ans = rng.randint(2, 12)
-        terms = [ans + 3 * step, ans + 2 * step, ans + step]
-        expr = "SEQ:" + ",".join(str(t) for t in terms) + ",?"
-        return q_type, "ما العدد التالي؟ (من اليسار لليمين)", expr, str(ans)
-
-    if q_type == "seq_mul":
-        start = rng.choice([2, 3, 4])
-        terms = [start, start * 2, start * 4]
-        expr = "SEQ:" + ",".join(str(t) for t in terms) + ",?"
-        return q_type, "ما العدد التالي؟ (من اليسار لليمين)", expr, str(start * 8)
-
-    if q_type == "max_num":
-        nums = rng.sample(range(5, 50), 4)
-        return q_type, "ما هو أكبر عدد؟", "  |  ".join(str(n) for n in nums), str(max(nums))
-
-    nums = rng.sample(range(5, 50), 4)
-    return "min_num", "ما هو أصغر عدد؟", "  |  ".join(str(n) for n in nums), str(min(nums))
+def _build_question_text(q_type: str, q_label: str, q_expr: str) -> str:
+    """صياغة السؤال بعبارة عربية واضحة لا تنقلب أرقامها داخل نافذة ديسكورد"""
+    nums = re.findall(r"\d+", q_expr)
+    if q_type == "add" and len(nums) == 2:
+        return f"كم ناتج {nums[0]} زائد {nums[1]} ؟"
+    if q_type == "sub" and len(nums) == 2:
+        return f"كم ناتج {nums[0]} ناقص {nums[1]} ؟"
+    if q_type == "mul" and len(nums) == 2:
+        return f"كم ناتج {nums[0]} ضرب {nums[1]} ؟"
+    if q_expr.startswith("SEQ:"):
+        return f"{q_label}: {q_expr[4:].replace(',', ' , ')}"
+    return f"{q_label}: {q_expr}"
 
 
 def _draw_right_arrow(draw, x1: int, x2: int, y: int, color):
@@ -1152,22 +1128,23 @@ def _draw_right_arrow(draw, x1: int, x2: int, y: int, color):
 
 
 def _render_captcha_png(code: str, question_label: str, question_expr: str, render_seed: int) -> BytesIO:
+    """رسم بطاقة السؤال الحسابي فقط بدون رمز الـ 4 أحرف"""
     rng = random.Random(render_seed)
-    W, H = 760, 420
+    W, H = 760, 260
     base = Image.new("RGBA", (W, H), (10, 8, 26, 255))
 
     # هالات لونية هادئة متناسقة مع هوية NEBULA
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse((-80, -60, 340, 300), fill=(124, 58, 237, 65))
-    gd.ellipse((460, 120, 860, 480), fill=(37, 99, 235, 55))
+    gd.ellipse((-80, -60, 340, 220), fill=(124, 58, 237, 65))
+    gd.ellipse((460, 60, 860, 340), fill=(37, 99, 235, 55))
     glow = glow.filter(ImageFilter.GaussianBlur(50))
     base = Image.alpha_composite(base, glow)
 
     draw = ImageDraw.Draw(base)
 
     # نجوم خفيفة جداً في الخلفية
-    for _ in range(45):
+    for _ in range(30):
         sx = rng.randint(12, W - 12)
         sy = rng.randint(12, H - 12)
         sr = rng.choice([1, 1, 2])
@@ -1185,74 +1162,17 @@ def _render_captcha_png(code: str, question_label: str, question_expr: str, rend
     # عنوان علوي
     font_header = load_font(14)
     draw.text(
-        (W // 2, 26),
+        (W // 2, 29),
         "NEBULA  •  VERIFICATION",
         font=font_header,
         fill=(186, 164, 255, 225),
         anchor="mm",
     )
 
-    # --- اللوحة العلوية: رمز الـ CAPTCHA ---
-    panel_top = (36, 48, 724, 214)
+    # لوحة السؤال الحسابي
+    panel = (36, 52, 724, 218)
     draw.rounded_rectangle(
-        panel_top,
-        radius=16,
-        fill=(18, 15, 42, 235),
-        outline=(167, 139, 250, 95),
-        width=1,
-    )
-
-    # نقاط وخطوط تشويش خفيفة خلف الحروف
-    for _ in range(55):
-        dx = rng.randint(44, 716)
-        dy = rng.randint(56, 206)
-        dr = rng.choice([1, 2])
-        draw.ellipse(
-            (dx, dy, dx + dr, dy + dr),
-            fill=(rng.randint(130, 220), rng.randint(120, 210), rng.randint(200, 255), 85),
-        )
-
-    line_palette = [(124, 58, 237, 110), (96, 165, 250, 95), (245, 185, 66, 85)]
-    for _ in range(3):
-        pts = [(rng.randint(44, 160), rng.randint(60, 202))]
-        for seg in range(1, 5):
-            pts.append((44 + seg * 168 + rng.randint(-20, 20), rng.randint(60, 202)))
-        draw.line(pts, fill=rng.choice(line_palette), width=2)
-
-    char_palette = [
-        (240, 248, 255, 255),
-        (216, 196, 255, 255),
-        (165, 216, 255, 255),
-        (255, 230, 155, 255),
-        (185, 250, 225, 255),
-    ]
-    font_code = load_font(58)
-    for i, ch in enumerate(code):
-        tile = Image.new("RGBA", (108, 108), (0, 0, 0, 0))
-        td = ImageDraw.Draw(tile)
-        color = rng.choice(char_palette)
-        td.text((56, 56), ch, font=font_code, fill=(0, 0, 0, 190), anchor="mm")
-        td.text((54, 54), ch, font=font_code, fill=color, anchor="mm")
-        rotated = tile.rotate(rng.randint(-18, 18), resample=Image.BICUBIC, expand=True)
-        spacing = 130 if len(code) <= 4 else 106
-        start_x = (W - (len(code) - 1) * spacing) // 2
-        cx = start_x + i * spacing + rng.randint(-5, 5)
-        cy = 131 + rng.randint(-8, 8)
-        px = cx - rotated.width // 2
-        py = cy - rotated.height // 2
-        base.alpha_composite(rotated, (px, py))
-
-    # خطان خفيفان فوق الحروف لإعاقة القراءة الآلية فقط
-    draw = ImageDraw.Draw(base)
-    for _ in range(2):
-        y1 = rng.randint(78, 185)
-        y2 = rng.randint(78, 185)
-        draw.line([(46, y1), (714, y2)], fill=(196, 181, 253, 85), width=2)
-
-    # --- اللوحة السفلية: السؤال الرياضي/المنطقي ---
-    panel_bot = (36, 232, 724, 386)
-    draw.rounded_rectangle(
-        panel_bot,
+        panel,
         radius=16,
         fill=(16, 20, 48, 240),
         outline=(96, 165, 250, 110),
@@ -1261,47 +1181,46 @@ def _render_captcha_png(code: str, question_label: str, question_expr: str, rend
 
     for _ in range(32):
         dx = rng.randint(44, 716)
-        dy = rng.randint(240, 378)
+        dy = rng.randint(60, 210)
         draw.ellipse((dx, dy, dx + 2, dy + 2), fill=(160, 185, 255, 55))
 
     use_raqm = features.check("raqm")
     draw_dir = "rtl" if use_raqm else "ltr"
     try:
-        font_ar = load_arabic_font(26)
+        font_ar = load_arabic_font(28)
     except Exception:
-        font_ar = load_font(22)
+        font_ar = load_font(24)
 
     display_label = question_label if use_raqm else format_arabic_text(question_label)
     ar_bbox = draw.textbbox((0, 0), display_label, font=font_ar, direction=draw_dir)
     tw = ar_bbox[2] - ar_bbox[0]
     lx = (W - tw) // 2 - ar_bbox[0]
-    ly = 270 - (ar_bbox[1] + ar_bbox[3]) // 2
+    ly = 98 - (ar_bbox[1] + ar_bbox[3]) // 2
     draw.text((lx + 1, ly + 1), display_label, font=font_ar, fill=(0, 0, 0, 185), direction=draw_dir)
     draw.text((lx, ly), display_label, font=font_ar, fill=(215, 228, 255, 255), direction=draw_dir)
 
-    # رسم التعبير الرياضي بأرقام إنجليزية مستقلة LTR لتجنّب انقلاب الإشارات
     if question_expr.startswith("SEQ:"):
         parts = question_expr[4:].split(",")
         centers = [170, 310, 450, 590]
-        font_seq = load_font(42)
+        font_seq = load_font(44)
         for idx, item in enumerate(parts):
             cx = centers[idx]
             is_q = item == "?"
             color = (255, 215, 110, 255) if is_q else (245, 248, 255, 255)
-            draw.text((cx + 2, 338), item, font=font_seq, fill=(0, 0, 0, 190), anchor="mm")
-            draw.text((cx, 336), item, font=font_seq, fill=color, anchor="mm")
+            draw.text((cx + 2, 168), item, font=font_seq, fill=(0, 0, 0, 190), anchor="mm")
+            draw.text((cx, 166), item, font=font_seq, fill=color, anchor="mm")
             if idx < len(parts) - 1:
-                _draw_right_arrow(draw, cx + 44, centers[idx + 1] - 44, 336, (167, 139, 250, 235))
+                _draw_right_arrow(draw, cx + 44, centers[idx + 1] - 44, 166, (167, 139, 250, 235))
     else:
-        expr_size = 36 if len(question_expr) > 16 else 44
+        expr_size = 42 if len(question_expr) > 16 else 54
         font_expr = load_font(expr_size)
-        draw.text((W // 2 + 2, 338), question_expr, font=font_expr, fill=(0, 0, 0, 195), anchor="mm")
-        draw.text((W // 2, 336), question_expr, font=font_expr, fill=(255, 228, 140, 255), anchor="mm")
+        draw.text((W // 2 + 2, 168), question_expr, font=font_expr, fill=(0, 0, 0, 195), anchor="mm")
+        draw.text((W // 2, 166), question_expr, font=font_expr, fill=(255, 228, 140, 255), anchor="mm")
 
     # تذييل
     font_footer = load_font(12)
     draw.text(
-        (W // 2, 403),
+        (W // 2, 238),
         "AHMOSE BOT  •  VALID FOR 2 MINUTES",
         font=font_footer,
         fill=(167, 139, 250, 155),
@@ -1359,6 +1278,11 @@ def captcha_create():
             if not is_refresh:
                 conn.commit()
                 cid = existing["challenge_id"]
+                q_text = _build_question_text(
+                    existing["question_type"],
+                    existing["question_label"],
+                    existing["question_expr"],
+                )
                 return jsonify({
                     "ok": True,
                     "status": "reused",
@@ -1368,7 +1292,10 @@ def captcha_create():
                     "expires_at": int(existing["expires_at"]),
                     "expires_in": max(1, int(existing["expires_at"] - now)),
                     "attempts_left": int(existing["attempts_left"]),
-                    "message": "لديك تحدٍّ نشط بالفعل، اقرأ الرمز والسؤال من الصورة وأدخلهما.",
+                    "question_type": existing["question_type"],
+                    "question_expr": existing["question_expr"],
+                    "question": q_text,
+                    "message": "لديك تحدٍّ نشط بالفعل، أجب على السؤال الحسابي قبل انتهاء الوقت.",
                 })
             if cd and now < cd["refresh_after"]:
                 retry_after = max(1, int(cd["refresh_after"] - now + 0.999))
@@ -1377,17 +1304,16 @@ def captcha_create():
                     "ok": False,
                     "status": "refresh_cooldown",
                     "retry_after": retry_after,
-                    "message": f"يمكنك تحديث الصورة بعد {retry_after} ثانية.",
+                    "message": f"يمكنك تحديث السؤال بعد {retry_after} ثانية.",
                 })
 
         rng = random.SystemRandom()
         challenge_id = secrets.token_urlsafe(20)
-        code = "".join(rng.choice(CAPTCHA_ALPHABET) for _ in range(CAPTCHA_CODE_LEN))
         q_type, q_label, q_expr, q_ans = _generate_math_question(rng)
+        q_text = _build_question_text(q_type, q_label, q_expr)
         render_seed = secrets.randbelow(2 ** 31)
         expires_at = now + CAPTCHA_TTL
 
-        code_hash = _captcha_hash(challenge_id, f"code:{code}")
         answer_hash = _captcha_hash(challenge_id, f"ans:{q_ans}")
 
         conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
@@ -1400,7 +1326,7 @@ def captcha_create():
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
             """,
             (
-                user_id, challenge_id, code_hash, answer_hash, code,
+                user_id, challenge_id, "", answer_hash, "",
                 q_type, q_label, q_expr, render_seed,
                 CAPTCHA_MAX_ATTEMPTS, now, expires_at,
             ),
@@ -1425,7 +1351,9 @@ def captcha_create():
             "expires_in": CAPTCHA_TTL,
             "attempts_left": CAPTCHA_MAX_ATTEMPTS,
             "question_type": q_type,
-            "message": "اقرأ رمز التحقق والسؤال من الصورة وأدخلهما قبل انتهاء الوقت.",
+            "question_expr": q_expr,
+            "question": q_text,
+            "message": "أجب على السؤال الحسابي قبل انتهاء الوقت.",
         })
     finally:
         conn.close()
@@ -1472,7 +1400,6 @@ def captcha_verify():
 
     payload = _get_req_payload()
     user_id = str(payload.get("user_id", "")).strip()
-    user_code = _normalize_code(payload.get("code", ""))
     user_answer = _normalize_answer(payload.get("answer", ""))
     req_cid = str(payload.get("challenge_id", "")).strip()
 
@@ -1507,7 +1434,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "no_session",
-                "message": "لا توجد جلسة تحقق نشطة. اضغط «بدء التحقق» للحصول على صورة جديدة.",
+                "message": "لا توجد جلسة تحقق نشطة. اضغط «بدء التحقق» للحصول على سؤال جديد.",
             })
 
         if now > row["expires_at"]:
@@ -1516,7 +1443,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "expired",
-                "message": "انتهت صلاحية الصورة. اضغط «بدء التحقق» لإنشاء صورة جديدة.",
+                "message": "انتهت صلاحية السؤال. اضغط «بدء التحقق» لإنشاء سؤال جديد.",
             })
 
         cid = row["challenge_id"]
@@ -1524,20 +1451,17 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "challenge_mismatch",
-                "message": "هذه الجلسة لم تعد الحالية. استخدم آخر صورة ظهرت لك.",
+                "message": "هذه الجلسة لم تعد الحالية. استخدم آخر سؤال ظهر لك.",
             })
 
-        code_ok = hmac.compare_digest(
-            _captcha_hash(cid, f"code:{user_code}"), row["code_hash"]
-        )
-        ans_ok = hmac.compare_digest(
+        ans_ok = bool(user_answer) and hmac.compare_digest(
             _captcha_hash(cid, f"ans:{user_answer}"), row["answer_hash"]
         )
 
         attempts_used = int(row["attempts_used"]) + 1
         duration = max(0, int(now - row["created_at"]))
 
-        if code_ok and ans_ok:
+        if ans_ok:
             conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM captcha_cooldowns WHERE user_id = ?", (user_id,))
             conn.commit()
@@ -1583,22 +1507,15 @@ def captcha_verify():
         )
         conn.commit()
 
-        if not code_ok and not ans_ok:
-            hint = "الرمز وإجابة السؤال غير صحيحين"
-        elif not code_ok:
-            hint = "رمز الصورة غير مطابق"
-        else:
-            hint = "إجابة السؤال الرياضي/المنطقي غير صحيحة"
-
         return jsonify({
             "ok": False,
             "status": "wrong_answer",
-            "code_ok": code_ok,
-            "answer_ok": ans_ok,
+            "code_ok": True,
+            "answer_ok": False,
             "attempts_used": attempts_used,
             "attempts_left": attempts_left,
             "max_attempts": CAPTCHA_MAX_ATTEMPTS,
-            "message": f"{hint}. تبقّت لك {attempts_left} محاولة/محاولات.",
+            "message": f"إجابة السؤال الحسابي غير صحيحة. تبقّت لك {attempts_left} محاولة/محاولات.",
         })
     finally:
         conn.close()
