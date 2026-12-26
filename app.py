@@ -1109,17 +1109,18 @@ def _generate_math_question(rng: random.Random):
 
 
 def _build_question_text(q_type: str, q_label: str, q_expr: str) -> str:
-    """صياغة السؤال بعبارة عربية واضحة لا تنقلب أرقامها داخل نافذة ديسكورد"""
+    """إرجاع السؤال برموز رياضية عالمية ثابتة الاتجاه (من اليسار لليمين)"""
     nums = re.findall(r"\d+", q_expr)
     if q_type == "add" and len(nums) == 2:
-        return f"كم ناتج {nums[0]} زائد {nums[1]} ؟"
+        return f"Solve: {nums[0]} + {nums[1]} = ?\u200e"
     if q_type == "sub" and len(nums) == 2:
-        return f"كم ناتج {nums[0]} ناقص {nums[1]} ؟"
+        return f"Solve: {nums[0]} - {nums[1]} = ?\u200e"
     if q_type == "mul" and len(nums) == 2:
-        return f"كم ناتج {nums[0]} ضرب {nums[1]} ؟"
+        return f"Solve: {nums[0]} × {nums[1]} = ?\u200e"
     if q_expr.startswith("SEQ:"):
-        return f"{q_label}: {q_expr[4:].replace(',', ' , ')}"
-    return f"{q_label}: {q_expr}"
+        seq = q_expr[4:].replace(",", " , ")
+        return f"Next number: {seq}\u200e"
+    return f"Solve: {q_expr}\u200e"
 
 
 def _draw_right_arrow(draw, x1: int, x2: int, y: int, color):
