@@ -2476,7 +2476,7 @@ def logs_event():
         ("server", f"تعديل في السيرفر | {action.replace('_', ' ').title()}", "purple"),
     )
 
-        raw_changes = data.get("changes")
+    raw_changes = data.get("changes")
     change_lines, is_timeout, timeout_active = _log_format_audit_changes(raw_changes, action)
 
     if is_timeout:
