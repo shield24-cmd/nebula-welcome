@@ -1266,6 +1266,7 @@ def captcha_create():
             return jsonify({
                 "ok": False,
                 "status": "cooldown",
+                "attempts_left": 0,
                 "retry_after": retry_after,
                 "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية ثم أعد المحاولة.\nAttempts are temporarily paused. Please wait {retry_after} seconds and try again.",
             })
@@ -1423,6 +1424,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "cooldown",
+                "attempts_left": 0,
                 "retry_after": retry_after,
                 "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية.\nAttempts are temporarily paused. Please wait {retry_after} seconds.",
             })
@@ -1435,6 +1437,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "no_session",
+                "attempts_left": 0,
                 "message": "لا توجد جلسة تحقق نشطة. اضغط «بدء التحقق» للحصول على سؤال جديد.\nNo active verification session. Press 'Start Verification' to get a new question.",
             })
 
@@ -1444,6 +1447,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "expired",
+                "attempts_left": 0,
                 "message": "انتهت صلاحية السؤال. اضغط «بدء التحقق» لإنشاء سؤال جديد.\nThis question has expired. Press 'Start Verification' to get a new question.",
             })
 
@@ -1491,6 +1495,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "exhausted",
+                "attempts_left": 0,
                 "attempts_used": attempts_used,
                 "max_attempts": CAPTCHA_MAX_ATTEMPTS,
                 "duration_seconds": duration,
