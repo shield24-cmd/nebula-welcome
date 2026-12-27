@@ -2395,43 +2395,86 @@ def logs_event():
 
     # 6. حركة المكالمات الصوتية -> SERVER-LOGS (تجاهل كتم المايك/السماعة الشخصي)
     if event in ("voice_update", "voice_state_update"):
+        def _clean_count(val):
+            if val is None or isinstance(val, bool):
+                return None
+            if isinstance(val, (int, float)):
+                return max(0, int(val))
+            s = str(val).strip()
+            m = re.search(r"-?\d+", s)
+            return max(0, int(m.group(0))) if m else None
+
+        action = _log_clean_str(data.get("action")).lower()
         user_id = _log_clean_int(data.get("user_id"), "")
         mention = _log_fmt_mention(data.get("mention") or user_id or data.get("username"))
         b_ch = _log_clean_int(data.get("before_channel_id"), "")
         a_ch = _log_clean_int(data.get("after_channel_id"), "")
+        b_ch_disp = f"<#{b_ch}>" if b_ch else (_log_clean_str(data.get("before_channel_name")) or "قناة صوتية")
+        a_ch_disp = f"<#{a_ch}>" if a_ch else (_log_clean_str(data.get("after_channel_name")) or "قناة صوتية")
+
+        old_count = _clean_count(data.get("old_count"))
+        new_count = _clean_count(data.get("new_count"))
+        single_count = _clean_count(data.get("count") if "count" in data else data.get("voice_count"))
+
         b_mute = str(data.get("before_mute", "")).lower() in ("true", "1", "yes")
         a_mute = str(data.get("after_mute", "")).lower() in ("true", "1", "yes")
         b_deaf = str(data.get("before_deaf", "")).lower() in ("true", "1", "yes")
         a_deaf = str(data.get("after_deaf", "")).lower() in ("true", "1", "yes")
 
-        if b_ch != a_ch:
+        if not action:
             if not b_ch and a_ch:
-                title, color = "انضمام لمكالمة | Voice Joined", _LOG_COLORS["green"]
-                desc = f"**العضو:** {mention}\n**القناة:** <#{a_ch}>"
+                action = "join"
             elif b_ch and not a_ch:
-                title, color = "مغادرة مكالمة | Voice Left", _LOG_COLORS["slate"]
-                desc = f"**العضو:** {mention}\n**القناة:** <#{b_ch}>"
-            else:
-                title, color = "انتقال بين القنوات | Voice Moved", _LOG_COLORS["purple"]
-                desc = f"**العضو:** {mention}\n**المسار:** <#{b_ch}> ← <#{a_ch}>"
+                action = "leave"
+            elif b_ch and a_ch and b_ch != a_ch:
+                action = "move"
+
+        if action in ("join", "leave", "move") and user_id:
+            if _log_is_duplicate(f"voice:{action}:{user_id}:{b_ch}:{a_ch}", 3):
+                return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_voice"})
+
+        desc_lines = [f"**العضو:** {mention}"]
+        if user_id:
+            desc_lines.append(f"**المعرّف:** `{user_id}`")
+        fields = []
+
+        if action == "join":
+            title, color = "دخول قناة صوتية | Voice Joined", _LOG_COLORS["green"]
+            desc_lines.append(f"**القناة:** {a_ch_disp}")
+            joined_cnt = new_count if new_count is not None else single_count
+            if joined_cnt is not None:
+                fields.append({"name": "عدد الأعضاء بالقناة", "value": f"`{joined_cnt}`", "inline": True})
+        elif action == "leave":
+            title, color = "مغادرة قناة صوتية | Voice Left", _LOG_COLORS["slate"]
+            desc_lines.append(f"**القناة:** {b_ch_disp}")
+            left_cnt = old_count if old_count is not None else single_count
+            if left_cnt is not None:
+                fields.append({"name": "المتبقّون بالقناة", "value": f"`{left_cnt}`", "inline": True})
+        elif action == "move":
+            title, color = "انتقال بين القنوات | Voice Switched", _LOG_COLORS["purple"]
+            desc_lines.append(f"**من:** {b_ch_disp}")
+            desc_lines.append(f"**إلى:** {a_ch_disp}")
+            if old_count is not None:
+                fields.append({"name": "القناة السابقة", "value": f"`{old_count}`", "inline": True})
+            if new_count is not None:
+                fields.append({"name": "القناة الجديدة", "value": f"`{new_count}`", "inline": True})
         elif "before_mute" in data and b_mute != a_mute:
             title = "كتم إداري | Server Mute" if a_mute else "فك كتم إداري | Server Unmute"
             color = _LOG_COLORS["red"] if a_mute else _LOG_COLORS["blue"]
-            ch_txt = f"<#{a_ch}>" if a_ch else "مكالمة صوتية"
-            desc = f"**العضو:** {mention}\n**القناة:** {ch_txt}"
+            desc_lines.append(f"**القناة:** {a_ch_disp if a_ch else 'مكالمة صوتية'}")
         elif "before_deaf" in data and b_deaf != a_deaf:
             title = "صمم إداري | Server Deafen" if a_deaf else "فك صمم إداري | Server Undeafen"
             color = _LOG_COLORS["red"] if a_deaf else _LOG_COLORS["blue"]
-            ch_txt = f"<#{a_ch}>" if a_ch else "مكالمة صوتية"
-            desc = f"**العضو:** {mention}\n**القناة:** {ch_txt}"
+            desc_lines.append(f"**القناة:** {a_ch_disp if a_ch else 'مكالمة صوتية'}")
         else:
             return jsonify({"ok": True, "status": "skipped", "reason": "self_voice_state_ignored"})
 
-        emb = {"title": title, "description": desc, "color": color}
+        emb = {"title": title, "description": "\n".join(desc_lines), "color": color}
+        if fields:
+            emb["fields"] = fields
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("server", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "server"}), (200 if s_ok else code)
-
     # 7. تعديل الرسائل النصية -> SERVER-LOGS
     if event in ("message_edit", "message_update"):
         is_bot = str(data.get("is_bot", "")).lower() in ("true", "1", "yes")
