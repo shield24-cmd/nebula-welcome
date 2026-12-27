@@ -1890,87 +1890,326 @@ def _log_fmt_val(key: str, val) -> str:
     return (s[:110] + "...") if len(s) > 110 else s
 
 
-def _log_format_audit_changes(raw_changes):
-    """إرجاع (أسطر منسّقة، هل هو تايم أوت، هل التايم أوت مفعّل)"""
-    parsed = _log_parse_raw(raw_changes)
+_LOG_CHANNEL_TYPES = {
+    "0": "قناة نصية",
+    "2": "قناة صوتية",
+    "4": "تصنيف",
+    "5": "قناة إعلانات",
+    "13": "منصة صوتية",
+    "15": "منتدى",
+    "16": "وسائط",
+}
+
+_LOG_PERM_NAMES = {
+    1 << 0: "إنشاء دعوات",
+    1 << 1: "طرد الأعضاء",
+    1 << 2: "حظر الأعضاء",
+    1 << 3: "أدمن",
+    1 << 4: "إدارة القنوات",
+    1 << 5: "إدارة السيرفر",
+    1 << 6: "إضافة تفاعلات",
+    1 << 7: "عرض سجل التدقيق",
+    1 << 8: "متحدث أولوية",
+    1 << 9: "البث/الفيديو",
+    1 << 10: "عرض القناة",
+    1 << 11: "إرسال رسائل",
+    1 << 12: "رسائل TTS",
+    1 << 13: "إدارة الرسائل",
+    1 << 14: "تضمين روابط",
+    1 << 15: "إرفاق ملفات",
+    1 << 16: "قراءة سجل الرسائل",
+    1 << 17: "منشن @everyone",
+    1 << 18: "إيموجيات خارجية",
+    1 << 20: "دخول صوتي",
+    1 << 21: "التحدث",
+    1 << 22: "كتم الأعضاء",
+    1 << 23: "إصمام الأعضاء",
+    1 << 24: "نقل الأعضاء",
+    1 << 25: "كشف الصوت",
+    1 << 26: "تغيير اللقب",
+    1 << 27: "إدارة الألقاب",
+    1 << 28: "إدارة الرتب",
+    1 << 29: "إدارة الويبهوك",
+    1 << 30: "إدارة التعبيرات",
+    1 << 31: "أوامر التطبيقات",
+    1 << 34: "إدارة الثريدات",
+    1 << 35: "إنشاء ثريد عام",
+    1 << 36: "إنشاء ثريد خاص",
+    1 << 37: "ملصقات خارجية",
+    1 << 38: "الكتابة بالثريدات",
+    1 << 40: "إعطاء تايم أوت",
+}
+
+_LOG_KEY_LABELS = {
+    "name": "الاسم",
+    "topic": "الوصف",
+    "description": "الوصف",
+    "type": "النوع",
+    "parent_id": "التصنيف",
+    "position": "الترتيب",
+    "nsfw": "محتوى +18",
+    "rate_limit_per_user": "الوضع البطيء",
+    "bitrate": "جودة الصوت",
+    "user_limit": "حد الأعضاء",
+    "nick": "اللقب",
+    "mute": "كتم صوتي",
+    "deaf": "إصمام صوتي",
+    "color": "اللون",
+    "hoist": "عرض منفصل",
+    "mentionable": "قابل للمنشن",
+    "permissions": "الصلاحيات",
+    "permission_overwrites": "الصلاحيات",
+    "allow": "سماح",
+    "deny": "منع",
+    "communication_disabled_until": "التايم أوت",
+    "roles added": "الرتب المضافة",
+    "roles removed": "الرتب المزالة",
+    "$add": "الرتب المضافة",
+    "$remove": "الرتب المزالة",
+    "default_auto_archive_duration": "مدة الأرشفة",
+    "rtc_region": "منطقة الصوت",
+    "flags": "علامات",
+    "channel_id": "القناة",
+    "code": "الرمز",
+    "max_uses": "أقصى استخدام",
+    "max_age": "مدة الصلاحية",
+    "temporary": "مؤقت",
+    "uses": "الاستخدامات",
+    "inviter_id": "الداعي",
+    "verification_level": "مستوى التحقق",
+    "afk_channel_id": "قناة AFK",
+    "afk_timeout": "مهلة AFK",
+    "system_channel_id": "قناة النظام",
+    "rules_channel_id": "قناة القوانين",
+    "vanity_url_code": "الرابط المخصص",
+    "prune_delete_days": "أيام الحذف",
+    "members_removed": "الأعضاء المزالون",
+    "icon_hash": "الأيقونة",
+    "banner_hash": "البانر",
+    "avatar_hash": "الصورة الرمزية",
+}
+
+
+def _log_is_empty(val):
+    if val is None:
+        return True
+    return str(val).strip().lower() in ("", "none", "null", "nil", "undefined", "[]", "{}")
+
+
+def _log_decode_perms(bitmask):
+    try:
+        mask = int(str(bitmask).strip())
+    except Exception:
+        return []
+    return [label for bit, label in _LOG_PERM_NAMES.items() if mask & bit]
+
+
+def _log_fmt_val(key, val, action=""):
+    s = str(val).strip()
+    if _log_is_empty(s):
+        return "لا يوجد"
+    if key == "type" and action.startswith("channel_"):
+        return _LOG_CHANNEL_TYPES.get(s, f"`{s}`")
+    if key in ("parent_id", "channel_id", "afk_channel_id", "system_channel_id", "rules_channel_id") and s.isdigit():
+        return f"<#{s}>"
+    if key == "inviter_id" and s.isdigit():
+        return f"<@{s}>"
+    if key == "color" and s.isdigit():
+        return f"`#{int(s):06X}`"
+    if key in ("nsfw", "hoist", "mentionable", "mute", "deaf", "temporary"):
+        return "نعم" if s.lower() == "true" else "لا" if s.lower() == "false" else f"`{s}`"
+    if key == "rate_limit_per_user" and s.isdigit():
+        return "معطّل" if s == "0" else f"{s} ثانية"
+    if key == "bitrate" and s.isdigit():
+        return f"{int(s) // 1000} kbps" if int(s) >= 1000 else f"{s} bps"
+    if key == "user_limit" and s.isdigit():
+        return "بلا حد" if s == "0" else f"{s} أعضاء"
+    if key in ("allow", "deny", "permissions") and s.isdigit():
+        names = _log_decode_perms(s)
+        if not names:
+            return "لا يوجد"
+        return "، ".join(names[:8]) + (" ..." if len(names) > 8 else "")
+    if key == "communication_disabled_until":
+        return f"`{s[:19].replace('T', ' ')}`"
+    if len(s) > 120:
+        s = s[:117] + "..."
+    return f"`{s}`"
+
+
+def _log_parse_overwrites_list(val):
+    import json
+    if isinstance(val, list):
+        return val
+    s = str(val).strip()
+    if _log_is_empty(s) or not s.startswith("["):
+        return None
+    try:
+        parsed = json.loads(s)
+        return parsed if isinstance(parsed, list) else None
+    except Exception:
+        return None
+
+
+def _log_summarize_overwrites(old_val, new_val):
+    old_list = _log_parse_overwrites_list(old_val)
+    new_list = _log_parse_overwrites_list(new_val)
+    if old_list is None and new_list is None:
+        return ["• **الصلاحيات:** تم تحديث صلاحيات القناة"]
+    if old_list and not new_list:
+        return [f"• **الصلاحيات:** أُزيلت (عدد القواعد: {len(old_list)})"]
+    if new_list and not old_list:
+        return [f"• **الصلاحيات:** أُضيفت (عدد القواعد: {len(new_list)})"]
+
+    old_map = {(int(o.get("type") or 0), str(o.get("id", ""))): o for o in (old_list or []) if isinstance(o, dict)}
+    new_map = {(int(o.get("type") or 0), str(o.get("id", ""))): o for o in (new_list or []) if isinstance(o, dict)}
+    out = []
+    for otype, oid in sorted(set(old_map) | set(new_map)):
+        target = f"<@&{oid}>" if otype == 0 else f"<@{oid}>"
+        o_item, n_item = old_map.get((otype, oid)), new_map.get((otype, oid))
+        if o_item is None and n_item is not None:
+            out.append(f"• **صلاحيات ({target}):** تمت إضافة قاعدة")
+        elif n_item is None and o_item is not None:
+            out.append(f"• **صلاحيات ({target}):** تمت إزالة القاعدة")
+        else:
+            oa, od = int(o_item.get("allow") or 0), int(o_item.get("deny") or 0)
+            na, nd = int(n_item.get("allow") or 0), int(n_item.get("deny") or 0)
+            if oa == na and od == nd:
+                continue
+            parts = []
+            allowed = _log_decode_perms(na & ~oa)
+            denied = _log_decode_perms(nd & ~od)
+            reset = _log_decode_perms((oa & ~na & ~nd) | (od & ~nd & ~na))
+            if allowed:
+                parts.append("سماح: " + "، ".join(allowed[:4]) + (" ..." if len(allowed) > 4 else ""))
+            if denied:
+                parts.append("منع: " + "، ".join(denied[:4]) + (" ..." if len(denied) > 4 else ""))
+            if reset:
+                parts.append("إعادة: " + "، ".join(reset[:4]) + (" ..." if len(reset) > 4 else ""))
+            if parts:
+                out.append(f"• **صلاحيات ({target}):** " + " | ".join(parts))
+    return out[:10] if out else ["• **الصلاحيات:** تم تحديث صلاحيات القناة"]
+
+
+def _log_extract_deleted_name(raw_changes):
+    import re
+    if not isinstance(raw_changes, str):
+        return ""
+    text = raw_changes.replace("\\n", "\n") if "\n" not in raw_changes and "\\n" in raw_changes else raw_changes
+    m = re.search(r"(?im)^name:\s*(.+?)\s*(?:→|->)\s*none\s*$", text)
+    return m.group(1).strip() if m else ""
+
+
+def _log_is_raw_mention(text):
+    import re
+    return isinstance(text, str) and bool(re.fullmatch(r"<[@#]&?\d+>", text.strip()))
+
+
+def _log_format_audit_changes(raw_changes, action=""):
+    import ast
+    import json
+    import re
+
     lines = []
     is_timeout = False
     timeout_active = False
 
-    if isinstance(parsed, dict):
-        items = [{"key": k, "new_value": v} for k, v in parsed.items()]
-    elif isinstance(parsed, list):
-        items = parsed
-    elif isinstance(parsed, str) and parsed:
-        # في حال كان النص مقطوعاً من مصدر خارجي نلتقط المفاتيح المعروفة دون طباعة JSON خام
-        keys_found = re.findall(r'"key"\s*:\s*"([^"]+)"', parsed)
-        unique_keys = [k for k in dict.fromkeys(keys_found) if k not in _NOISY_ZERO_KEYS]
-        if unique_keys:
-            readable = [_AUDIT_FIELD_LABELS.get(k, k) for k in unique_keys]
-            return [f"• الحقول المعدّلة: {', '.join(readable[:8])}"], False, False
-        if "permission_overwrites" in parsed:
-            return ["• الصلاحيات: تم تحديث صلاحيات القناة"], False, False
-        return [], False, False
-    else:
-        return [], False, False
+    if raw_changes is None:
+        return lines, is_timeout, timeout_active
 
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        key = str(item.get("key", "")).strip()
+    def _handle_pair(key_raw, old_val, new_val, has_arrow=True):
+        nonlocal is_timeout, timeout_active
+        key = str(key_raw).strip().lower()
         if not key:
-            continue
-        old_v = item.get("old_value", item.get("old"))
-        new_v = item.get("new_value", item.get("new"))
-
-        if key in ("$add", "$remove"):
-            role_items = new_v if isinstance(new_v, list) else (old_v if isinstance(old_v, list) else [])
-            role_tags = []
-            for r in role_items:
-                if isinstance(r, dict):
-                    rid = str(r.get("id", "")).strip()
-                    rname = str(r.get("name", "")).strip()
-                    role_tags.append(f"<@&{rid}>" if rid.isdigit() else (f"`{rname}`" if rname else ""))
-            role_tags = [t for t in role_tags if t]
-            if role_tags:
-                prefix = "➕ إضافة رتب" if key == "$add" else "➖ إزالة رتب"
-                lines.append(f"• {prefix}: {', '.join(role_tags)}")
-            continue
-
-        if key == "permission_overwrites":
-            ow_lines = _log_fmt_overwrites(old_v, new_v)
-            lines.extend(ow_lines)
-            continue
-
-        if key in ("allow", "deny", "permissions"):
-            diff = _log_fmt_perm_diff(old_v, new_v)
-            if diff:
-                lbl = "الصلاحيات المسموحة" if key == "allow" else ("الصلاحيات الممنوعة" if key == "deny" else "الصلاحيات")
-                lines.append(f"• {lbl}: {diff}")
-            continue
-
+            return
         if key == "communication_disabled_until":
             is_timeout = True
-            timeout_active = not _log_is_empty_or_zero(new_v)
+            timeout_active = not _log_is_empty(new_val)
             if timeout_active:
-                lines.append(f"• انتهاء التايم أوت: {_log_fmt_val(key, new_v)}")
+                lines.append(f"• **التايم أوت:** حتى {_log_fmt_val(key, new_val, action)}")
             else:
-                lines.append("• التايم أوت: تم رفعه")
-            continue
+                lines.append("• **التايم أوت:** تم رفع التايم أوت")
+            return
+        if key == "permission_overwrites":
+            lines.extend(_log_summarize_overwrites(old_val, new_val))
+            return
+        if key in ("flags", "rate_limit_per_user", "user_limit"):
+            o_s = "" if _log_is_empty(old_val) else str(old_val).strip()
+            n_s = "" if _log_is_empty(new_val) else str(new_val).strip()
+            if o_s in ("", "0") and n_s in ("", "0"):
+                return
+        if key == "nsfw":
+            o_s = "" if _log_is_empty(old_val) else str(old_val).strip().lower()
+            n_s = "" if _log_is_empty(new_val) else str(new_val).strip().lower()
+            if o_s in ("", "false") and n_s in ("", "false"):
+                return
+        label = _LOG_KEY_LABELS.get(key, str(key_raw).strip())
+        if not has_arrow:
+            if not _log_is_empty(new_val):
+                lines.append(f"• **{label}:** {_log_fmt_val(key, new_val, action)}")
+            return
+        o_empty, n_empty = _log_is_empty(old_val), _log_is_empty(new_val)
+        if o_empty and n_empty:
+            return
+        if o_empty:
+            lines.append(f"• **{label}:** {_log_fmt_val(key, new_val, action)}")
+        elif n_empty:
+            lines.append(f"• **{label}:** {_log_fmt_val(key, old_val, action)} (حُذف)")
+        elif str(old_val).strip() != str(new_val).strip():
+            lines.append(
+                f"• **{label}:** من {_log_fmt_val(key, old_val, action)} إلى {_log_fmt_val(key, new_val, action)}"
+            )
 
-        if key in _NOISY_ZERO_KEYS and _log_is_empty_or_zero(old_v) and _log_is_empty_or_zero(new_v):
-            continue
+    # 1) إذا وصلت البيانات كقائمة جاهزة (JSON / list)
+    parsed_list = raw_changes if isinstance(raw_changes, list) else None
+    if parsed_list is None and isinstance(raw_changes, str):
+        stripped = raw_changes.strip()
+        if _log_is_empty(stripped):
+            return lines, is_timeout, timeout_active
+        if stripped.startswith("["):
+            try:
+                p = json.loads(stripped)
+                if isinstance(p, list):
+                    parsed_list = p
+            except Exception:
+                try:
+                    p = ast.literal_eval(stripped)
+                    if isinstance(p, list):
+                        parsed_list = p
+                except Exception:
+                    parsed_list = None
 
-        if old_v == new_v or str(old_v or "").strip() == str(new_v or "").strip():
-            continue
+    if parsed_list is not None:
+        for item in parsed_list:
+            if isinstance(item, dict) and "key" in item:
+                k = item.get("key", "")
+                old_v = item.get("old_value")
+                new_v = item.get("new_value")
+                if k in ("$add", "$remove") and isinstance(new_v, list):
+                    names = [str(r.get("name", r.get("id", ""))) for r in new_v if isinstance(r, dict)]
+                    if names:
+                        _handle_pair(k, None, "، ".join(names), has_arrow=False)
+                else:
+                    _handle_pair(k, old_v, new_v, has_arrow=True)
+        return lines[:12], is_timeout, timeout_active
 
-        label = _AUDIT_FIELD_LABELS.get(key, key.replace("_", " "))
-        if old_v is None or str(old_v).strip() == "":
-            lines.append(f"• {label}: {_log_fmt_val(key, new_v)}")
+    # 2) الصيغة النصّية الفعلية من Kite (أسطر مفصولة بـ \n)
+    text = str(raw_changes)
+    if "\n" not in text and "\\n" in text:
+        text = text.replace("\\n", "\n")
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or ":" not in line:
+            continue
+        k_raw, rest = line.split(":", 1)
+        rest = rest.strip()
+        if "→" in rest or "->" in rest:
+            parts = re.split(r"\s*(?:→|->)\s*", rest, maxsplit=1)
+            _handle_pair(k_raw, parts[0], parts[1] if len(parts) > 1 else "", has_arrow=True)
         else:
-            lines.append(f"• {label}: `{_log_fmt_val(key, old_v)}` ← `{_log_fmt_val(key, new_v)}`")
+            _handle_pair(k_raw, None, rest, has_arrow=False)
 
-    return lines, is_timeout, timeout_active
+    return lines[:12], is_timeout, timeout_active
 
 
 def _log_fmt_mention(val, kind="user") -> str:
@@ -2237,10 +2476,8 @@ def logs_event():
         ("server", f"تعديل في السيرفر | {action.replace('_', ' ').title()}", "purple"),
     )
 
-    raw_changes = data.get("changes")
-    print(f"[AUDIT DEBUG] action={action} type={type(raw_changes).__name__} changes={repr(raw_changes)[:1500]}", flush=True)
-
-    change_lines, is_timeout, timeout_active = _log_format_audit_changes(raw_changes)
+        raw_changes = data.get("changes")
+    change_lines, is_timeout, timeout_active = _log_format_audit_changes(raw_changes, action)
 
     if is_timeout:
         channel_kind = "security"
@@ -2249,11 +2486,10 @@ def logs_event():
         else:
             title, color_key = "رفع تايم أوت | Timeout Removed", "blue"
 
-    # تجاهل التعديلات الصامتة التي لا تحتوي إلا على قيم صفرية افتراضية (مع استثناء تعديل رتب الأعضاء مؤقتاً)
+    # تجاهل التعديلات الصامتة التي لا تحتوي إلا على قيم صفرية افتراضية
     is_update_action = action.endswith("_update") or action == "guild_update"
-    if is_update_action and action != "member_role_update" and not change_lines and not reason:
+    if is_update_action and not change_lines and not reason:
         return jsonify({"ok": True, "status": "skipped", "reason": "noise_filtered"})
-
     # منع التكرار السريع لنفس حدث الـ Audit Log
     dedup_sig = hashlib.sha256(
         f"{action}:{target_id}:{executor_raw}:{json.dumps(change_lines, ensure_ascii=False)}".encode("utf-8")
@@ -2261,20 +2497,22 @@ def logs_event():
     if _log_is_duplicate(f"audit:{dedup_sig}", 5):
         return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_audit"})
 
-    # تنسيق العنصر المستهدف (مع فصل المعرّف في سطر مستقل لتجنّب انعكاس الأقواس)
+    # تنسيق العنصر المستهدف (مع استخراج اسم العنصر المحذوف ومنع عرض المنشن الخام مقلوباً)
+    deleted_name = _log_extract_deleted_name(raw_changes)
     if target_id and action.startswith("member_"):
         target_disp = f"<@{target_id}>"
     elif target_id and action.startswith("role_") and not action.endswith("_delete"):
         target_disp = f"<@&{target_id}>"
     elif target_id and action.startswith("channel_") and not action.endswith("_delete"):
         target_disp = f"<#{target_id}>"
-    elif target_raw:
+    elif deleted_name:
+        target_disp = f"`{deleted_name}`"
+    elif target_raw and not _log_is_raw_mention(target_raw):
         target_disp = f"`{target_raw}`"
     elif target_id:
         target_disp = f"`{target_id}`"
     else:
         target_disp = "السيرفر"
-
     executor_disp = _log_fmt_mention(executor_raw) if executor_raw else "غير محدد"
     target_label = "العضو" if action.startswith("member_") else "العنصر"
 
