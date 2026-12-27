@@ -1296,7 +1296,7 @@ def captcha_create():
                     "question_type": existing["question_type"],
                     "question_expr": existing["question_expr"],
                     "question": q_text,
-                    "message": "لديك تحدٍّ نشط بالفعل، أجب على السؤال الحسابي قبل انتهاء الوقت.",
+                    "message": "لديك تحدٍّ نشط بالفعل، أجب على السؤال الحسابي قبل انتهاء الوقت.\nYou already have an active challenge. Solve the math question before time runs out.",
                 })
             if cd and now < cd["refresh_after"]:
                 retry_after = max(1, int(cd["refresh_after"] - now + 0.999))
@@ -1354,7 +1354,7 @@ def captcha_create():
             "question_type": q_type,
             "question_expr": q_expr,
             "question": q_text,
-            "message": "أجب على السؤال الحسابي قبل انتهاء الوقت.",
+            "message": "أجب على السؤال الحسابي قبل انتهاء الوقت.\nSolve the math question before time runs out.",
         })
     finally:
         conn.close()
