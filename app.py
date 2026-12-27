@@ -2237,7 +2237,10 @@ def logs_event():
         ("server", f"تعديل في السيرفر | {action.replace('_', ' ').title()}", "purple"),
     )
 
-    change_lines, is_timeout, timeout_active = _log_format_audit_changes(data.get("changes"))
+    raw_changes = data.get("changes")
+    print(f"[AUDIT DEBUG] action={action} type={type(raw_changes).__name__} changes={repr(raw_changes)[:1500]}", flush=True)
+
+    change_lines, is_timeout, timeout_active = _log_format_audit_changes(raw_changes)
 
     if is_timeout:
         channel_kind = "security"
@@ -2246,9 +2249,9 @@ def logs_event():
         else:
             title, color_key = "رفع تايم أوت | Timeout Removed", "blue"
 
-    # تجاهل التعديلات الصامتة التي لا تحتوي إلا على قيم صفرية افتراضية
+    # تجاهل التعديلات الصامتة التي لا تحتوي إلا على قيم صفرية افتراضية (مع استثناء تعديل رتب الأعضاء مؤقتاً)
     is_update_action = action.endswith("_update") or action == "guild_update"
-    if is_update_action and not change_lines and not reason:
+    if is_update_action and action != "member_role_update" and not change_lines and not reason:
         return jsonify({"ok": True, "status": "skipped", "reason": "noise_filtered"})
 
     # منع التكرار السريع لنفس حدث الـ Audit Log
@@ -2258,15 +2261,13 @@ def logs_event():
     if _log_is_duplicate(f"audit:{dedup_sig}", 5):
         return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_audit"})
 
-    # تنسيق العنصر المستهدف
+    # تنسيق العنصر المستهدف (مع فصل المعرّف في سطر مستقل لتجنّب انعكاس الأقواس)
     if target_id and action.startswith("member_"):
-        target_disp = f"<@{target_id}> (`{target_id}`)"
+        target_disp = f"<@{target_id}>"
     elif target_id and action.startswith("role_") and not action.endswith("_delete"):
-        target_disp = f"<@&{target_id}> (`{target_id}`)"
+        target_disp = f"<@&{target_id}>"
     elif target_id and action.startswith("channel_") and not action.endswith("_delete"):
-        target_disp = f"<#{target_id}> (`{target_id}`)"
-    elif target_raw and target_id:
-        target_disp = f"`{target_raw}` (`{target_id}`)"
+        target_disp = f"<#{target_id}>"
     elif target_raw:
         target_disp = f"`{target_raw}`"
     elif target_id:
@@ -2279,8 +2280,10 @@ def logs_event():
 
     desc_lines = [
         f"**{target_label}:** {target_disp}",
-        f"**بواسطة:** {executor_disp}",
     ]
+    if target_id and target_disp != f"`{target_id}`":
+        desc_lines.append(f"**المعرّف:** `{target_id}`")
+    desc_lines.append(f"**بواسطة:** {executor_disp}")
     if reason:
         desc_lines.append(f"**السبب:** {reason}")
 
