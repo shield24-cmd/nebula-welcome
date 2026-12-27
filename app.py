@@ -1267,7 +1267,7 @@ def captcha_create():
                 "ok": False,
                 "status": "cooldown",
                 "retry_after": retry_after,
-                "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية ثم أعد المحاولة.",
+                "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية ثم أعد المحاولة.\nAttempts are temporarily paused. Please wait {retry_after} seconds and try again.",
             })
 
         existing = conn.execute(
@@ -1305,7 +1305,7 @@ def captcha_create():
                     "ok": False,
                     "status": "refresh_cooldown",
                     "retry_after": retry_after,
-                    "message": f"يمكنك تحديث السؤال بعد {retry_after} ثانية.",
+                    "message": f"يمكنك تحديث السؤال بعد {retry_after} ثانية.\nYou can refresh the question in {retry_after} seconds.",
                 })
 
         rng = random.SystemRandom()
@@ -1424,7 +1424,7 @@ def captcha_verify():
                 "ok": False,
                 "status": "cooldown",
                 "retry_after": retry_after,
-                "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية.",
+                "message": f"تم إيقاف المحاولات مؤقتاً. انتظر {retry_after} ثانية.\nAttempts are temporarily paused. Please wait {retry_after} seconds.",
             })
 
         row = conn.execute(
@@ -1435,7 +1435,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "no_session",
-                "message": "لا توجد جلسة تحقق نشطة. اضغط «بدء التحقق» للحصول على سؤال جديد.",
+                "message": "لا توجد جلسة تحقق نشطة. اضغط «بدء التحقق» للحصول على سؤال جديد.\nNo active verification session. Press 'Start Verification' to get a new question.",
             })
 
         if now > row["expires_at"]:
@@ -1444,7 +1444,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "expired",
-                "message": "انتهت صلاحية السؤال. اضغط «بدء التحقق» لإنشاء سؤال جديد.",
+                "message": "انتهت صلاحية السؤال. اضغط «بدء التحقق» لإنشاء سؤال جديد.\nThis question has expired. Press 'Start Verification' to get a new question.",
             })
 
         cid = row["challenge_id"]
@@ -1452,7 +1452,7 @@ def captcha_verify():
             return jsonify({
                 "ok": False,
                 "status": "challenge_mismatch",
-                "message": "هذه الجلسة لم تعد الحالية. استخدم آخر سؤال ظهر لك.",
+                "message": "هذه الجلسة لم تعد الحالية. استخدم آخر سؤال ظهر لك.\nThis session is no longer active. Please use the latest question shown.",
             })
 
         ans_ok = bool(user_answer) and hmac.compare_digest(
@@ -1495,7 +1495,7 @@ def captcha_verify():
                 "max_attempts": CAPTCHA_MAX_ATTEMPTS,
                 "duration_seconds": duration,
                 "retry_after": CAPTCHA_FAIL_COOLDOWN,
-                "message": f"استنفدت المحاولات الثلاث. انتظر {CAPTCHA_FAIL_COOLDOWN} ثانية ثم أعد البدء.",
+                "message": f"استنفدت المحاولات الثلاث. انتظر {CAPTCHA_FAIL_COOLDOWN} ثانية ثم أعد البدء.\nYou have used all 3 attempts. Please wait {CAPTCHA_FAIL_COOLDOWN} seconds and start again.",
             })
 
         conn.execute(
@@ -1516,7 +1516,7 @@ def captcha_verify():
             "attempts_used": attempts_used,
             "attempts_left": attempts_left,
             "max_attempts": CAPTCHA_MAX_ATTEMPTS,
-            "message": f"إجابة السؤال الحسابي غير صحيحة. تبقّت لك {attempts_left} محاولة/محاولات.",
+            "message": f"إجابة السؤال الحسابي غير صحيحة. تبقّت لك {attempts_left} محاولة/محاولات.\nIncorrect answer. You have {attempts_left} attempt(s) left.",
         })
     finally:
         conn.close()
