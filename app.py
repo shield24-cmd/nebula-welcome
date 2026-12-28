@@ -2433,8 +2433,9 @@ def logs_event():
                 return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_voice"})
 
         desc_lines = [f"**Member:** {mention}"]
-        if user_id:
-            desc_lines.append(f"**Member ID:** `{user_id}`")
+        username = _log_clean_str(data.get("username"))
+        if username:
+            desc_lines.append(f"**Username:** `{username}`")
         fields = []
 
         if action == "join":
