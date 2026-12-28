@@ -1638,48 +1638,47 @@ _CHANNEL_TYPES = {
 
 _AUDIT_ACTION_META = {
     # Security & Moderation -> SECURITY-LOGS
-    "member_kick": ("security", "Member Kicked", "red"),
-    "member_prune": ("security", "Member Prune", "red"),
-    "member_ban_add": ("security", "Member Banned", "red"),
-    "member_ban_remove": ("security", "Member Unbanned", "blue"),
-    "member_disconnect": ("security", "Voice Disconnect", "red"),
-    "member_move": ("security", "Member Moved", "purple"),
-    "bot_add": ("security", "Bot Added", "amber"),
-    "auto_moderation_block_message": ("security", "AutoMod Block", "amber"),
-    "auto_moderation_user_communication_disabled": ("security", "AutoMod Timeout", "red"),
+    "member_kick": ("security", "🚷 Member Kicked", "red"),
+    "member_prune": ("security", "🧹 Member Prune", "red"),
+    "member_ban_add": ("security", "🔨 Member Banned", "red"),
+    "member_ban_remove": ("security", "🔓 Member Unbanned", "blue"),
+    "member_disconnect": ("security", "🔌 Voice Disconnect", "red"),
+    "member_move": ("security", "↪️ Member Moved", "purple"),
+    "bot_add": ("security", "🤖 Bot Added", "amber"),
+    "auto_moderation_block_message": ("security", "🛡️ AutoMod Block", "amber"),
+    "auto_moderation_user_communication_disabled": ("security", "⛔ AutoMod Timeout", "red"),
     # Server & Config -> SERVER-LOGS
-    "guild_update": ("server", "Server Updated", "purple"),
-    "channel_create": ("server", "Channel Created", "green"),
-    "channel_update": ("server", "Channel Updated", "purple"),
-    "channel_delete": ("server", "Channel Deleted", "red"),
-    "channel_overwrite_create": ("server", "Overwrite Created", "purple"),
-    "channel_overwrite_update": ("server", "Overwrite Updated", "purple"),
-    "channel_overwrite_delete": ("server", "Overwrite Deleted", "red"),
-    "role_create": ("server", "Role Created", "green"),
-    "role_update": ("server", "Role Updated", "purple"),
-    "role_delete": ("server", "Role Deleted", "red"),
-    "member_role_update": ("server", "Member Roles Updated", "purple"),
-    "member_update": ("server", "Member Updated", "purple"),
-    "invite_create": ("server", "Invite Created", "blue"),
-    "invite_delete": ("server", "Invite Deleted", "slate"),
-    "webhook_create": ("server", "Webhook Created", "amber"),
-    "webhook_update": ("server", "Webhook Updated", "amber"),
-    "webhook_delete": ("server", "Webhook Deleted", "red"),
-    "emoji_create": ("server", "Emoji Created", "green"),
-    "emoji_update": ("server", "Emoji Updated", "purple"),
-    "emoji_delete": ("server", "Emoji Deleted", "red"),
-    "sticker_create": ("server", "Sticker Created", "green"),
-    "sticker_update": ("server", "Sticker Updated", "purple"),
-    "sticker_delete": ("server", "Sticker Deleted", "red"),
-    "thread_create": ("server", "Thread Created", "green"),
-    "thread_update": ("server", "Thread Updated", "purple"),
-    "thread_delete": ("server", "Thread Deleted", "red"),
-    "message_pin": ("server", "Message Pinned", "blue"),
-    "message_unpin": ("server", "Message Unpinned", "slate"),
-    "message_delete": ("server", "Message Deleted", "red"),
-    "message_bulk_delete": ("server", "Bulk Delete", "red"),
+    "guild_update": ("server", "🏛️ Server Updated", "purple"),
+    "channel_create": ("server", "➕ Channel Created", "green"),
+    "channel_update": ("server", "⚙️ Channel Updated", "purple"),
+    "channel_delete": ("server", "🗑️ Channel Deleted", "red"),
+    "channel_overwrite_create": ("server", "🔐 Overwrite Created", "purple"),
+    "channel_overwrite_update": ("server", "🔑 Overwrite Updated", "purple"),
+    "channel_overwrite_delete": ("server", "🚫 Overwrite Deleted", "red"),
+    "role_create": ("server", "🏷️ Role Created", "green"),
+    "role_update": ("server", "🎨 Role Updated", "purple"),
+    "role_delete": ("server", "🗑️ Role Deleted", "red"),
+    "member_role_update": ("server", "🎭 Member Roles Updated", "purple"),
+    "member_update": ("server", "👤 Member Updated", "purple"),
+    "invite_create": ("server", "🔗 Invite Created", "blue"),
+    "invite_delete": ("server", "✂️ Invite Deleted", "slate"),
+    "webhook_create": ("server", "🪝 Webhook Created", "amber"),
+    "webhook_update": ("server", "🔧 Webhook Updated", "amber"),
+    "webhook_delete": ("server", "🗑️ Webhook Deleted", "red"),
+    "emoji_create": ("server", "✨ Emoji Created", "green"),
+    "emoji_update": ("server", "✏️ Emoji Updated", "purple"),
+    "emoji_delete": ("server", "🗑️ Emoji Deleted", "red"),
+    "sticker_create": ("server", "🧩 Sticker Created", "green"),
+    "sticker_update": ("server", "✏️ Sticker Updated", "purple"),
+    "sticker_delete": ("server", "🗑️ Sticker Deleted", "red"),
+    "thread_create": ("server", "🧵 Thread Created", "green"),
+    "thread_update": ("server", "✏️ Thread Updated", "purple"),
+    "thread_delete": ("server", "🗑️ Thread Deleted", "red"),
+    "message_pin": ("server", "📌 Message Pinned", "blue"),
+    "message_unpin": ("server", "📍 Message Unpinned", "slate"),
+    "message_delete": ("server", "🗑️ Message Deleted", "red"),
+    "message_bulk_delete": ("server", "🧹 Bulk Delete", "red"),
 }
-
 
 def _log_clean_str(val) -> str:
     s = str(val or "").strip()
@@ -2275,7 +2274,7 @@ def logs_event():
             if ch not in ("security", "server"):
                 continue
             emb = {
-                "title": "Logs Ready" if ch == "security" else "Server Logs Ready",
+                "title": "🧪 Logs Ready" if ch == "security" else "🧪 Server Logs Ready",
                 "description": "**Status:** Connected successfully via `app.py`\n**Theme:** Unified NEBULA template is active",
                 "color": _LOG_COLORS["purple"],
             }
@@ -2297,7 +2296,7 @@ def logs_event():
             return jsonify({"ok": True, "status": "skipped", "reason": "duplicate"})
 
         emb = {
-            "title": "Bot Joined" if is_bot else "Member Joined",
+            "title": "🤖 Bot Joined" if is_bot else "📥 Member Joined",
             "description": (
                 f"**Member:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
                 f"**Status:** {'Bot added to the server' if is_bot else 'Pending verification'}"
@@ -2324,7 +2323,7 @@ def logs_event():
             return jsonify({"ok": True, "status": "skipped", "reason": "duplicate"})
 
         emb = {
-            "title": "Member Left",
+            "title": "📤 Member Left",
             "description": (
                 f"**Member:** {username}" + (f" (`{user_id}`)" if user_id else "") + "\n"
                 "**Action:** Left the server"
@@ -2351,7 +2350,7 @@ def logs_event():
             return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_verified"})
 
         emb = {
-            "title": "Member Verified",
+            "title": "✅ Member Verified",
             "description": (
                 f"**Member:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
                 "**Status:** Passed math verification"
@@ -2372,7 +2371,8 @@ def logs_event():
         mention = _log_fmt_mention(data.get("mention") or user_id or data.get("username"))
         executor = _log_clean_str(data.get("executor")) or "Automated System (Ahmose Bot)"
         reason = _log_clean_str(data.get("reason")) or "No reason provided"
-        title = _log_clean_str(data.get("title")) or "Auto-Kick"
+        raw_title = _log_clean_str(data.get("title")) or "Auto-Kick"
+        title = f"🚨 {raw_title}" if raw_title[0].isalnum() else raw_title
         duration = _log_clean_str(data.get("duration"))
 
         if user_id and _log_is_duplicate(f"sec:{title}:{user_id}", 10):
@@ -2438,19 +2438,19 @@ def logs_event():
         fields = []
 
         if action == "join":
-            title, color = "Voice Joined", _LOG_COLORS["green"]
+            title, color = "🔊 Voice Joined", _LOG_COLORS["green"]
             desc_lines.append(f"**Channel:** {a_ch_disp}")
             joined_cnt = new_count if new_count is not None else single_count
             if joined_cnt is not None:
                 fields.append({"name": "Members in Channel", "value": f"`{joined_cnt}`", "inline": True})
         elif action == "leave":
-            title, color = "Voice Left", _LOG_COLORS["slate"]
+            title, color = "🚪 Voice Left", _LOG_COLORS["slate"]
             desc_lines.append(f"**Channel:** {b_ch_disp}")
             left_cnt = old_count if old_count is not None else single_count
             if left_cnt is not None:
                 fields.append({"name": "Remaining Members", "value": f"`{left_cnt}`", "inline": True})
         elif action == "move":
-            title, color = "Voice Switched", _LOG_COLORS["purple"]
+            title, color = "🔀 Voice Switched", _LOG_COLORS["purple"]
             desc_lines.append(f"**From:** {b_ch_disp}")
             desc_lines.append(f"**To:** {a_ch_disp}")
             if old_count is not None:
@@ -2458,11 +2458,11 @@ def logs_event():
             if new_count is not None:
                 fields.append({"name": "New Channel", "value": f"`{new_count}`", "inline": True})
         elif "before_mute" in data and b_mute != a_mute:
-            title = "Server Mute" if a_mute else "Server Unmute"
+            title = "🔇 Server Mute" if a_mute else "🎙️ Server Unmute"
             color = _LOG_COLORS["red"] if a_mute else _LOG_COLORS["blue"]
             desc_lines.append(f"**Channel:** {a_ch_disp if a_ch else 'Voice Channel'}")
         elif "before_deaf" in data and b_deaf != a_deaf:
-            title = "Server Deafen" if a_deaf else "Server Undeafen"
+            title = "🔕 Server Deafen" if a_deaf else "🎧 Server Undeafen"
             color = _LOG_COLORS["red"] if a_deaf else _LOG_COLORS["blue"]
             desc_lines.append(f"**Channel:** {a_ch_disp if a_ch else 'Voice Channel'}")
         else:
@@ -2494,7 +2494,7 @@ def logs_event():
         link_part = f" • [Jump to Message]({jump_url})" if jump_url.startswith("http") else ""
 
         emb = {
-            "title": "Message Edited",
+            "title": "✏️ Message Edited",
             "description": f"**Member:** {mention}\n**Channel:** {ch_part}{link_part}",
             "color": _LOG_COLORS["amber"],
             "fields": [
@@ -2515,7 +2515,7 @@ def logs_event():
 
     channel_kind, title, color_key = _AUDIT_ACTION_META.get(
         action,
-        ("server", action.replace("_", " ").title(), "purple"),
+        ("server", f"📋 {action.replace('_', ' ').title()}", "purple"),
     )
 
     raw_changes = data.get("changes")
@@ -2524,9 +2524,9 @@ def logs_event():
     if is_timeout:
         channel_kind = "security"
         if timeout_active:
-            title, color_key = "Member Timeout", "red"
+            title, color_key = "⏳ Member Timeout", "red"
         else:
-            title, color_key = "Timeout Removed", "blue"
+            title, color_key = "✔️ Timeout Removed", "blue"
 
     # Ignore silent updates containing only default zero values
     is_update_action = action.endswith("_update") or action == "guild_update"
