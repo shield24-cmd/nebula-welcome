@@ -2668,7 +2668,7 @@ _CELESTIAL_COLORS = [
     ("antares", "1587201577507233822", "Antares", "قلب العقرب", "🔴", "قلب العقرب • نجم أحمر قرمزي"),
     ("jupiter", "1587202009310822582", "Jupiter", "المشتري", "🟠", "المشتري • كوكب برتقالي كهرماني"),
     ("saturn",  "1587203596410421381", "Saturn",  "زحل", "🪐", "زحل • كوكب ذهبي شاحب"),
-    ("canopus", "1587204329541206198", "Canopus", "سهيل", "🤍", "سهيل • نجم عاجي دافئ"),
+    ("canopus", "1587204329541206198", "Canopus", "سهيل", "✨", "سهيل • نجم عاجي دافئ"),
     ("sirius",  "1587204640540205180", "Sirius",  "الشعرى اليمانية", "❄️", "الشعرى اليمانية • نجم أبيض جليدي مزرقّ"),
     ("uranus",  "1587204954144251944", "Uranus",  "أورانوس", "🩵", "أورانوس • كوكب تركواز جليدي"),
     ("rigel",   "1587205202476277840", "Rigel",   "رجل الجبار", "🔵", "رجل الجبار • نجم أزرق ياقوتي"),
@@ -2752,7 +2752,7 @@ def _colors_apply_role_async(app_id: str, token: str, guild_id: str, user_id: st
         _colors_edit_reply(
             app_id,
             token,
-            f"ℹ️ لونك الحالي هو {choice['emoji']} <@&{target_rid}> ({choice['ar']}) بالفعل.",
+            f"ℹ️ لونك الحالي هو {choice['emoji']} **{choice['label']}** ({choice['ar']}) بالفعل.",
         )
         return
 
@@ -2782,7 +2782,7 @@ def _colors_apply_role_async(app_id: str, token: str, guild_id: str, user_id: st
         _colors_edit_reply(
             app_id,
             token,
-            f"✅ تم تفعيل {choice['emoji']} <@&{target_rid}> ({choice['ar']}) بنجاح.",
+            f"✅ تم تفعيل {choice['emoji']} **{choice['label']}** ({choice['ar']}) بنجاح.",
         )
     except Exception as e:
         print(f"[Colors] role update error: {type(e).__name__}: {e}")
