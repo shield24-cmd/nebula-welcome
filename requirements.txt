@@ -7,3 +7,4 @@ python-bidi
 APScheduler
 pytz
 deep-translator
+PyNaCl
