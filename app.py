@@ -1593,91 +1593,91 @@ _NOISY_ZERO_KEYS = {
 }
 
 _AUDIT_FIELD_LABELS = {
-    "name": "الاسم",
-    "topic": "الوصف",
-    "nick": "اللقب",
-    "parent_id": "التصنيف",
-    "nsfw": "محتوى +18",
-    "bitrate": "جودة الصوت",
-    "user_limit": "حد الأعضاء",
-    "rate_limit_per_user": "الوضع البطيء",
-    "color": "اللون",
-    "hoist": "إظهار منفصل",
-    "mentionable": "قابل للمنشن",
-    "position": "الترتيب",
-    "channel_id": "القناة",
-    "afk_channel_id": "قناة الخمول",
-    "afk_timeout": "مهلة الخمول",
-    "system_channel_id": "قناة النظام",
-    "rules_channel_id": "قناة القوانين",
-    "default_message_notifications": "الإشعارات الافتراضية",
-    "verification_level": "مستوى التحقق",
-    "explicit_content_filter": "فلتر المحتوى",
-    "communication_disabled_until": "انتهاء التايم أوت",
-    "mute": "كتم إداري",
-    "deaf": "صمم إداري",
-    "type": "النوع",
-    "rtc_region": "المنطقة الصوتية",
-    "max_uses": "أقصى استخدامات",
-    "max_age": "مدة الصلاحية",
-    "temporary": "مؤقت",
-    "code": "الرمز",
-    "deaf_members": "صمم",
-    "archived": "الأرشفة",
-    "locked": "القفل",
+    "name": "Name",
+    "topic": "Topic",
+    "nick": "Nickname",
+    "parent_id": "Category",
+    "nsfw": "NSFW",
+    "bitrate": "Bitrate",
+    "user_limit": "User Limit",
+    "rate_limit_per_user": "Slowmode",
+    "color": "Color",
+    "hoist": "Display Separately",
+    "mentionable": "Mentionable",
+    "position": "Position",
+    "channel_id": "Channel",
+    "afk_channel_id": "AFK Channel",
+    "afk_timeout": "AFK Timeout",
+    "system_channel_id": "System Channel",
+    "rules_channel_id": "Rules Channel",
+    "default_message_notifications": "Default Notifications",
+    "verification_level": "Verification Level",
+    "explicit_content_filter": "Content Filter",
+    "communication_disabled_until": "Timeout Ends",
+    "mute": "Server Mute",
+    "deaf": "Server Deafen",
+    "type": "Type",
+    "rtc_region": "Voice Region",
+    "max_uses": "Max Uses",
+    "max_age": "Max Age",
+    "temporary": "Temporary",
+    "code": "Code",
+    "deaf_members": "Deafen",
+    "archived": "Archived",
+    "locked": "Locked",
 }
 
 _CHANNEL_TYPES = {
-    0: "نصية",
-    2: "صوتية",
-    4: "تصنيف",
-    5: "إعلانات",
-    13: "منصة",
-    15: "منتدى",
+    0: "Text",
+    2: "Voice",
+    4: "Category",
+    5: "Announcement",
+    13: "Stage",
+    15: "Forum",
 }
 
 _AUDIT_ACTION_META = {
     # Security & Moderation -> SECURITY-LOGS
-    "member_kick": ("security", "طرد عضو | Member Kicked", "red"),
-    "member_prune": ("security", "تنظيف أعضاء | Member Prune", "red"),
-    "member_ban_add": ("security", "حظر عضو | Member Banned", "red"),
-    "member_ban_remove": ("security", "فك حظر | Member Unbanned", "blue"),
-    "member_disconnect": ("security", "فصل من مكالمة | Voice Disconnect", "red"),
-    "member_move": ("security", "نقل بين القنوات | Member Moved", "purple"),
-    "bot_add": ("security", "إضافة بوت | Bot Added", "amber"),
-    "auto_moderation_block_message": ("security", "حجب تلقائي | AutoMod Block", "amber"),
-    "auto_moderation_user_communication_disabled": ("security", "تايم أوت تلقائي | AutoMod Timeout", "red"),
+    "member_kick": ("security", "Member Kicked", "red"),
+    "member_prune": ("security", "Member Prune", "red"),
+    "member_ban_add": ("security", "Member Banned", "red"),
+    "member_ban_remove": ("security", "Member Unbanned", "blue"),
+    "member_disconnect": ("security", "Voice Disconnect", "red"),
+    "member_move": ("security", "Member Moved", "purple"),
+    "bot_add": ("security", "Bot Added", "amber"),
+    "auto_moderation_block_message": ("security", "AutoMod Block", "amber"),
+    "auto_moderation_user_communication_disabled": ("security", "AutoMod Timeout", "red"),
     # Server & Config -> SERVER-LOGS
-    "guild_update": ("server", "تعديل السيرفر | Server Updated", "purple"),
-    "channel_create": ("server", "إنشاء قناة | Channel Created", "green"),
-    "channel_update": ("server", "تعديل قناة | Channel Updated", "purple"),
-    "channel_delete": ("server", "حذف قناة | Channel Deleted", "red"),
-    "channel_overwrite_create": ("server", "إضافة صلاحيات قناة | Overwrite Created", "purple"),
-    "channel_overwrite_update": ("server", "تعديل صلاحيات قناة | Overwrite Updated", "purple"),
-    "channel_overwrite_delete": ("server", "حذف صلاحيات قناة | Overwrite Deleted", "red"),
-    "role_create": ("server", "إنشاء رتبة | Role Created", "green"),
-    "role_update": ("server", "تعديل رتبة | Role Updated", "purple"),
-    "role_delete": ("server", "حذف رتبة | Role Deleted", "red"),
-    "member_role_update": ("server", "تعديل رتب عضو | Member Roles Updated", "purple"),
-    "member_update": ("server", "تحديث عضو | Member Updated", "purple"),
-    "invite_create": ("server", "إنشاء دعوة | Invite Created", "blue"),
-    "invite_delete": ("server", "حذف دعوة | Invite Deleted", "slate"),
-    "webhook_create": ("server", "إنشاء ويب هوك | Webhook Created", "amber"),
-    "webhook_update": ("server", "تعديل ويب هوك | Webhook Updated", "amber"),
-    "webhook_delete": ("server", "حذف ويب هوك | Webhook Deleted", "red"),
-    "emoji_create": ("server", "إضافة إيموجي | Emoji Created", "green"),
-    "emoji_update": ("server", "تعديل إيموجي | Emoji Updated", "purple"),
-    "emoji_delete": ("server", "حذف إيموجي | Emoji Deleted", "red"),
-    "sticker_create": ("server", "إضافة ملصق | Sticker Created", "green"),
-    "sticker_update": ("server", "تعديل ملصق | Sticker Updated", "purple"),
-    "sticker_delete": ("server", "حذف ملصق | Sticker Deleted", "red"),
-    "thread_create": ("server", "إنشاء ثريد | Thread Created", "green"),
-    "thread_update": ("server", "تعديل ثريد | Thread Updated", "purple"),
-    "thread_delete": ("server", "حذف ثريد | Thread Deleted", "red"),
-    "message_pin": ("server", "تثبيت رسالة | Message Pinned", "blue"),
-    "message_unpin": ("server", "إلغاء تثبيت رسالة | Message Unpinned", "slate"),
-    "message_delete": ("server", "حذف رسالة | Message Deleted", "red"),
-    "message_bulk_delete": ("server", "حذف جماعي للرسائل | Bulk Delete", "red"),
+    "guild_update": ("server", "Server Updated", "purple"),
+    "channel_create": ("server", "Channel Created", "green"),
+    "channel_update": ("server", "Channel Updated", "purple"),
+    "channel_delete": ("server", "Channel Deleted", "red"),
+    "channel_overwrite_create": ("server", "Overwrite Created", "purple"),
+    "channel_overwrite_update": ("server", "Overwrite Updated", "purple"),
+    "channel_overwrite_delete": ("server", "Overwrite Deleted", "red"),
+    "role_create": ("server", "Role Created", "green"),
+    "role_update": ("server", "Role Updated", "purple"),
+    "role_delete": ("server", "Role Deleted", "red"),
+    "member_role_update": ("server", "Member Roles Updated", "purple"),
+    "member_update": ("server", "Member Updated", "purple"),
+    "invite_create": ("server", "Invite Created", "blue"),
+    "invite_delete": ("server", "Invite Deleted", "slate"),
+    "webhook_create": ("server", "Webhook Created", "amber"),
+    "webhook_update": ("server", "Webhook Updated", "amber"),
+    "webhook_delete": ("server", "Webhook Deleted", "red"),
+    "emoji_create": ("server", "Emoji Created", "green"),
+    "emoji_update": ("server", "Emoji Updated", "purple"),
+    "emoji_delete": ("server", "Emoji Deleted", "red"),
+    "sticker_create": ("server", "Sticker Created", "green"),
+    "sticker_update": ("server", "Sticker Updated", "purple"),
+    "sticker_delete": ("server", "Sticker Deleted", "red"),
+    "thread_create": ("server", "Thread Created", "green"),
+    "thread_update": ("server", "Thread Updated", "purple"),
+    "thread_delete": ("server", "Thread Deleted", "red"),
+    "message_pin": ("server", "Message Pinned", "blue"),
+    "message_unpin": ("server", "Message Unpinned", "slate"),
+    "message_delete": ("server", "Message Deleted", "red"),
+    "message_bulk_delete": ("server", "Bulk Delete", "red"),
 }
 
 
@@ -1816,14 +1816,14 @@ def _log_fmt_overwrites(old_val, new_val) -> list:
             bits = []
             if na:
                 a_names = _log_decode_bits(na)
-                bits.append("السماح: " + ", ".join(a_names[:4]) + (f" (+{len(a_names)-4})" if len(a_names) > 4 else ""))
+                bits.append("Allow: " + ", ".join(a_names[:4]) + (f" (+{len(a_names)-4})" if len(a_names) > 4 else ""))
             if nd:
                 d_names = _log_decode_bits(nd)
-                bits.append("المنع: " + ", ".join(d_names[:4]) + (f" (+{len(d_names)-4})" if len(d_names) > 4 else ""))
-            summary = " | ".join(bits) if bits else "إعدادات افتراضية"
-            lines.append(f"• الصلاحيات ({mention}): إضافة — {summary}")
+                bits.append("Deny: " + ", ".join(d_names[:4]) + (f" (+{len(d_names)-4})" if len(d_names) > 4 else ""))
+            summary = " | ".join(bits) if bits else "Default settings"
+            lines.append(f"• Permissions ({mention}): Added — {summary}")
         elif k not in new_m:
-            lines.append(f"• الصلاحيات ({mention}): إزالة التخصيص")
+            lines.append(f"• Permissions ({mention}): Override removed")
         elif old_m[k] != new_m[k]:
             oa, od = old_m[k]
             na, nd = new_m[k]
@@ -1831,11 +1831,11 @@ def _log_fmt_overwrites(old_val, new_val) -> list:
             a_diff = _log_fmt_perm_diff(oa, na)
             d_diff = _log_fmt_perm_diff(od, nd)
             if a_diff:
-                parts.append(f"السماح [{a_diff}]")
+                parts.append(f"Allow [{a_diff}]")
             if d_diff:
-                parts.append(f"المنع [{d_diff}]")
+                parts.append(f"Deny [{d_diff}]")
             if parts:
-                lines.append(f"• الصلاحيات ({mention}): " + " • ".join(parts))
+                lines.append(f"• Permissions ({mention}): " + " • ".join(parts))
     return lines
 
 
@@ -1850,9 +1850,9 @@ def _log_is_empty_or_zero(v) -> bool:
 
 def _log_fmt_val(key: str, val) -> str:
     if val is None or val == "":
-        return "فارغ"
+        return "Empty"
     if isinstance(val, bool):
-        return "مفعّل" if val else "معطّل"
+        return "Enabled" if val else "Disabled"
     if key == "color":
         try:
             return f"#{int(val):06X}"
@@ -1865,7 +1865,7 @@ def _log_fmt_val(key: str, val) -> str:
             return str(val)
     if key in ("parent_id", "channel_id", "afk_channel_id", "system_channel_id", "rules_channel_id"):
         cid = _log_clean_int(val, "")
-        return f"<#{cid}>" if cid else "بدون"
+        return f"<#{cid}>" if cid else "None"
     if key == "bitrate":
         try:
             return f"{int(val) // 1000} kbps"
@@ -1874,119 +1874,119 @@ def _log_fmt_val(key: str, val) -> str:
     if key == "rate_limit_per_user":
         try:
             n = int(val)
-            return "معطّل" if n == 0 else f"{n}ث"
+            return "Disabled" if n == 0 else f"{n}s"
         except Exception:
             return str(val)
     if key == "user_limit":
         try:
             n = int(val)
-            return "غير محدود" if n == 0 else f"{n} عضو"
+            return "Unlimited" if n == 0 else ("1 member" if n == 1 else f"{n} members")
         except Exception:
             return str(val)
     if key == "communication_disabled_until":
         ts = _log_to_unix(val)
-        return f"<t:{ts}:F> (<t:{ts}:R>)" if ts else "مرفوع"
+        return f"<t:{ts}:F> (<t:{ts}:R>)" if ts else "Removed"
     s = str(val).strip()
     return (s[:110] + "...") if len(s) > 110 else s
 
 
 _LOG_CHANNEL_TYPES = {
-    "0": "قناة نصية",
-    "2": "قناة صوتية",
-    "4": "تصنيف",
-    "5": "قناة إعلانات",
-    "13": "منصة صوتية",
-    "15": "منتدى",
-    "16": "وسائط",
+    "0": "Text Channel",
+    "2": "Voice Channel",
+    "4": "Category",
+    "5": "Announcement Channel",
+    "13": "Stage Channel",
+    "15": "Forum",
+    "16": "Media",
 }
 
 _LOG_PERM_NAMES = {
-    1 << 0: "إنشاء دعوات",
-    1 << 1: "طرد الأعضاء",
-    1 << 2: "حظر الأعضاء",
-    1 << 3: "أدمن",
-    1 << 4: "إدارة القنوات",
-    1 << 5: "إدارة السيرفر",
-    1 << 6: "إضافة تفاعلات",
-    1 << 7: "عرض سجل التدقيق",
-    1 << 8: "متحدث أولوية",
-    1 << 9: "البث/الفيديو",
-    1 << 10: "عرض القناة",
-    1 << 11: "إرسال رسائل",
-    1 << 12: "رسائل TTS",
-    1 << 13: "إدارة الرسائل",
-    1 << 14: "تضمين روابط",
-    1 << 15: "إرفاق ملفات",
-    1 << 16: "قراءة سجل الرسائل",
-    1 << 17: "منشن @everyone",
-    1 << 18: "إيموجيات خارجية",
-    1 << 20: "دخول صوتي",
-    1 << 21: "التحدث",
-    1 << 22: "كتم الأعضاء",
-    1 << 23: "إصمام الأعضاء",
-    1 << 24: "نقل الأعضاء",
-    1 << 25: "كشف الصوت",
-    1 << 26: "تغيير اللقب",
-    1 << 27: "إدارة الألقاب",
-    1 << 28: "إدارة الرتب",
-    1 << 29: "إدارة الويبهوك",
-    1 << 30: "إدارة التعبيرات",
-    1 << 31: "أوامر التطبيقات",
-    1 << 34: "إدارة الثريدات",
-    1 << 35: "إنشاء ثريد عام",
-    1 << 36: "إنشاء ثريد خاص",
-    1 << 37: "ملصقات خارجية",
-    1 << 38: "الكتابة بالثريدات",
-    1 << 40: "إعطاء تايم أوت",
+    1 << 0: "Create Invite",
+    1 << 1: "Kick Members",
+    1 << 2: "Ban Members",
+    1 << 3: "Administrator",
+    1 << 4: "Manage Channels",
+    1 << 5: "Manage Server",
+    1 << 6: "Add Reactions",
+    1 << 7: "View Audit Log",
+    1 << 8: "Priority Speaker",
+    1 << 9: "Stream / Video",
+    1 << 10: "View Channel",
+    1 << 11: "Send Messages",
+    1 << 12: "Send TTS",
+    1 << 13: "Manage Messages",
+    1 << 14: "Embed Links",
+    1 << 15: "Attach Files",
+    1 << 16: "Read History",
+    1 << 17: "Mention @everyone",
+    1 << 18: "External Emojis",
+    1 << 20: "Connect",
+    1 << 21: "Speak",
+    1 << 22: "Mute Members",
+    1 << 23: "Deafen Members",
+    1 << 24: "Move Members",
+    1 << 25: "Use VAD",
+    1 << 26: "Change Nickname",
+    1 << 27: "Manage Nicknames",
+    1 << 28: "Manage Roles",
+    1 << 29: "Manage Webhooks",
+    1 << 30: "Manage Expressions",
+    1 << 31: "Slash Commands",
+    1 << 34: "Manage Threads",
+    1 << 35: "Public Threads",
+    1 << 36: "Private Threads",
+    1 << 37: "External Stickers",
+    1 << 38: "Send in Threads",
+    1 << 40: "Moderate Members",
 }
 
 _LOG_KEY_LABELS = {
-    "name": "الاسم",
-    "topic": "الوصف",
-    "description": "الوصف",
-    "type": "النوع",
-    "parent_id": "التصنيف",
-    "position": "الترتيب",
-    "nsfw": "محتوى +18",
-    "rate_limit_per_user": "الوضع البطيء",
-    "bitrate": "جودة الصوت",
-    "user_limit": "حد الأعضاء",
-    "nick": "اللقب",
-    "mute": "كتم صوتي",
-    "deaf": "إصمام صوتي",
-    "color": "اللون",
-    "hoist": "عرض منفصل",
-    "mentionable": "قابل للمنشن",
-    "permissions": "الصلاحيات",
-    "permission_overwrites": "الصلاحيات",
-    "allow": "سماح",
-    "deny": "منع",
-    "communication_disabled_until": "التايم أوت",
-    "roles added": "الرتب المضافة",
-    "roles removed": "الرتب المزالة",
-    "$add": "الرتب المضافة",
-    "$remove": "الرتب المزالة",
-    "default_auto_archive_duration": "مدة الأرشفة",
-    "rtc_region": "منطقة الصوت",
-    "flags": "علامات",
-    "channel_id": "القناة",
-    "code": "الرمز",
-    "max_uses": "أقصى استخدام",
-    "max_age": "مدة الصلاحية",
-    "temporary": "مؤقت",
-    "uses": "الاستخدامات",
-    "inviter_id": "الداعي",
-    "verification_level": "مستوى التحقق",
-    "afk_channel_id": "قناة AFK",
-    "afk_timeout": "مهلة AFK",
-    "system_channel_id": "قناة النظام",
-    "rules_channel_id": "قناة القوانين",
-    "vanity_url_code": "الرابط المخصص",
-    "prune_delete_days": "أيام الحذف",
-    "members_removed": "الأعضاء المزالون",
-    "icon_hash": "الأيقونة",
-    "banner_hash": "البانر",
-    "avatar_hash": "الصورة الرمزية",
+    "name": "Name",
+    "topic": "Topic",
+    "description": "Description",
+    "type": "Type",
+    "parent_id": "Category",
+    "position": "Position",
+    "nsfw": "NSFW",
+    "rate_limit_per_user": "Slowmode",
+    "bitrate": "Bitrate",
+    "user_limit": "User Limit",
+    "nick": "Nickname",
+    "mute": "Server Mute",
+    "deaf": "Server Deafen",
+    "color": "Color",
+    "hoist": "Display Separately",
+    "mentionable": "Mentionable",
+    "permissions": "Permissions",
+    "permission_overwrites": "Permissions",
+    "allow": "Allow",
+    "deny": "Deny",
+    "communication_disabled_until": "Timeout",
+    "roles added": "Roles Added",
+    "roles removed": "Roles Removed",
+    "$add": "Roles Added",
+    "$remove": "Roles Removed",
+    "default_auto_archive_duration": "Auto-Archive Duration",
+    "rtc_region": "Voice Region",
+    "flags": "Flags",
+    "channel_id": "Channel",
+    "code": "Code",
+    "max_uses": "Max Uses",
+    "max_age": "Max Age",
+    "temporary": "Temporary",
+    "uses": "Uses",
+    "inviter_id": "Inviter",
+    "verification_level": "Verification Level",
+    "afk_channel_id": "AFK Channel",
+    "afk_timeout": "AFK Timeout",
+    "system_channel_id": "System Channel",
+    "rules_channel_id": "Rules Channel",
+    "vanity_url_code": "Vanity URL",
+    "prune_delete_days": "Prune Days",
+    "members_removed": "Members Removed",
+    "icon_hash": "Icon",
+    "banner_hash": "Banner",
+    "avatar_hash": "Avatar",
 }
 
 
@@ -2007,7 +2007,7 @@ def _log_decode_perms(bitmask):
 def _log_fmt_val(key, val, action=""):
     s = str(val).strip()
     if _log_is_empty(s):
-        return "لا يوجد"
+        return "None"
     if key == "type" and action.startswith("channel_"):
         return _LOG_CHANNEL_TYPES.get(s, f"`{s}`")
     if key in ("parent_id", "channel_id", "afk_channel_id", "system_channel_id", "rules_channel_id") and s.isdigit():
@@ -2017,18 +2017,18 @@ def _log_fmt_val(key, val, action=""):
     if key == "color" and s.isdigit():
         return f"`#{int(s):06X}`"
     if key in ("nsfw", "hoist", "mentionable", "mute", "deaf", "temporary"):
-        return "نعم" if s.lower() == "true" else "لا" if s.lower() == "false" else f"`{s}`"
+        return "Yes" if s.lower() == "true" else "No" if s.lower() == "false" else f"`{s}`"
     if key == "rate_limit_per_user" and s.isdigit():
-        return "معطّل" if s == "0" else f"{s} ثانية"
+        return "Disabled" if s == "0" else f"{s}s"
     if key == "bitrate" and s.isdigit():
         return f"{int(s) // 1000} kbps" if int(s) >= 1000 else f"{s} bps"
     if key == "user_limit" and s.isdigit():
-        return "بلا حد" if s == "0" else f"{s} أعضاء"
+        return "Unlimited" if s == "0" else ("1 member" if s == "1" else f"{s} members")
     if key in ("allow", "deny", "permissions") and s.isdigit():
         names = _log_decode_perms(s)
         if not names:
-            return "لا يوجد"
-        return "، ".join(names[:8]) + (" ..." if len(names) > 8 else "")
+            return "None"
+        return ", ".join(names[:8]) + (" ..." if len(names) > 8 else "")
     if key == "communication_disabled_until":
         return f"`{s[:19].replace('T', ' ')}`"
     if len(s) > 120:
@@ -2054,11 +2054,11 @@ def _log_summarize_overwrites(old_val, new_val):
     old_list = _log_parse_overwrites_list(old_val)
     new_list = _log_parse_overwrites_list(new_val)
     if old_list is None and new_list is None:
-        return ["• **الصلاحيات:** تم تحديث صلاحيات القناة"]
+        return ["• **Permissions:** Channel permissions updated"]
     if old_list and not new_list:
-        return [f"• **الصلاحيات:** أُزيلت (عدد القواعد: {len(old_list)})"]
+        return [f"• **Permissions:** Removed ({len(old_list)} rule(s))"]
     if new_list and not old_list:
-        return [f"• **الصلاحيات:** أُضيفت (عدد القواعد: {len(new_list)})"]
+        return [f"• **Permissions:** Added ({len(new_list)} rule(s))"]
 
     old_map = {(int(o.get("type") or 0), str(o.get("id", ""))): o for o in (old_list or []) if isinstance(o, dict)}
     new_map = {(int(o.get("type") or 0), str(o.get("id", ""))): o for o in (new_list or []) if isinstance(o, dict)}
@@ -2067,9 +2067,9 @@ def _log_summarize_overwrites(old_val, new_val):
         target = f"<@&{oid}>" if otype == 0 else f"<@{oid}>"
         o_item, n_item = old_map.get((otype, oid)), new_map.get((otype, oid))
         if o_item is None and n_item is not None:
-            out.append(f"• **صلاحيات ({target}):** تمت إضافة قاعدة")
+            out.append(f"• **Permissions ({target}):** Rule added")
         elif n_item is None and o_item is not None:
-            out.append(f"• **صلاحيات ({target}):** تمت إزالة القاعدة")
+            out.append(f"• **Permissions ({target}):** Rule removed")
         else:
             oa, od = int(o_item.get("allow") or 0), int(o_item.get("deny") or 0)
             na, nd = int(n_item.get("allow") or 0), int(n_item.get("deny") or 0)
@@ -2080,14 +2080,14 @@ def _log_summarize_overwrites(old_val, new_val):
             denied = _log_decode_perms(nd & ~od)
             reset = _log_decode_perms((oa & ~na & ~nd) | (od & ~nd & ~na))
             if allowed:
-                parts.append("سماح: " + "، ".join(allowed[:4]) + (" ..." if len(allowed) > 4 else ""))
+                parts.append("Allow: " + ", ".join(allowed[:4]) + (" ..." if len(allowed) > 4 else ""))
             if denied:
-                parts.append("منع: " + "، ".join(denied[:4]) + (" ..." if len(denied) > 4 else ""))
+                parts.append("Deny: " + ", ".join(denied[:4]) + (" ..." if len(denied) > 4 else ""))
             if reset:
-                parts.append("إعادة: " + "، ".join(reset[:4]) + (" ..." if len(reset) > 4 else ""))
+                parts.append("Reset: " + ", ".join(reset[:4]) + (" ..." if len(reset) > 4 else ""))
             if parts:
-                out.append(f"• **صلاحيات ({target}):** " + " | ".join(parts))
-    return out[:10] if out else ["• **الصلاحيات:** تم تحديث صلاحيات القناة"]
+                out.append(f"• **Permissions ({target}):** " + " | ".join(parts))
+    return out[:10] if out else ["• **Permissions:** Channel permissions updated"]
 
 
 def _log_extract_deleted_name(raw_changes):
@@ -2125,9 +2125,9 @@ def _log_format_audit_changes(raw_changes, action=""):
             is_timeout = True
             timeout_active = not _log_is_empty(new_val)
             if timeout_active:
-                lines.append(f"• **التايم أوت:** حتى {_log_fmt_val(key, new_val, action)}")
+                lines.append(f"• **Timeout:** Until {_log_fmt_val(key, new_val, action)}")
             else:
-                lines.append("• **التايم أوت:** تم رفع التايم أوت")
+                lines.append("• **Timeout:** Removed")
             return
         if key == "permission_overwrites":
             lines.extend(_log_summarize_overwrites(old_val, new_val))
@@ -2153,13 +2153,13 @@ def _log_format_audit_changes(raw_changes, action=""):
         if o_empty:
             lines.append(f"• **{label}:** {_log_fmt_val(key, new_val, action)}")
         elif n_empty:
-            lines.append(f"• **{label}:** {_log_fmt_val(key, old_val, action)} (حُذف)")
+            lines.append(f"• **{label}:** {_log_fmt_val(key, old_val, action)} (removed)")
         elif str(old_val).strip() != str(new_val).strip():
             lines.append(
-                f"• **{label}:** من {_log_fmt_val(key, old_val, action)} إلى {_log_fmt_val(key, new_val, action)}"
+                f"• **{label}:** From {_log_fmt_val(key, old_val, action)} to {_log_fmt_val(key, new_val, action)}"
             )
 
-    # 1) إذا وصلت البيانات كقائمة جاهزة (JSON / list)
+    # 1) Parsed JSON / list input
     parsed_list = raw_changes if isinstance(raw_changes, list) else None
     if parsed_list is None and isinstance(raw_changes, str):
         stripped = raw_changes.strip()
@@ -2187,12 +2187,12 @@ def _log_format_audit_changes(raw_changes, action=""):
                 if k in ("$add", "$remove") and isinstance(new_v, list):
                     names = [str(r.get("name", r.get("id", ""))) for r in new_v if isinstance(r, dict)]
                     if names:
-                        _handle_pair(k, None, "، ".join(names), has_arrow=False)
+                        _handle_pair(k, None, ", ".join(names), has_arrow=False)
                 else:
                     _handle_pair(k, old_v, new_v, has_arrow=True)
         return lines[:12], is_timeout, timeout_active
 
-    # 2) الصيغة النصّية الفعلية من Kite (أسطر مفصولة بـ \n)
+    # 2) Raw text format from Kite (lines separated by \n)
     text = str(raw_changes)
     if "\n" not in text and "\\n" in text:
         text = text.replace("\\n", "\n")
@@ -2215,7 +2215,7 @@ def _log_format_audit_changes(raw_changes, action=""):
 def _log_fmt_mention(val, kind="user") -> str:
     s = _log_clean_str(val)
     if not s:
-        return "غير معروف"
+        return "Unknown"
     if s.startswith("<"):
         return s
     if s.isdigit():
@@ -2267,7 +2267,7 @@ def logs_event():
     if event in ("audit", "audit_log_entry", "audit_log_create"):
         event = "audit_log"
 
-    # 1. اختبار سريع للتأكد من عمل القناتين
+    # 1. Quick test to verify both channels
     if event == "test":
         target_ch = _log_clean_str(data.get("channel") or "all").lower()
         sent = []
@@ -2275,8 +2275,8 @@ def logs_event():
             if ch not in ("security", "server"):
                 continue
             emb = {
-                "title": "اختبار نظام السجلّات | Logs Ready" if ch == "security" else "اختبار سجل السيرفر | Server Logs Ready",
-                "description": "**الحالة:** تم الربط بنجاح عبر `app.py`\n**التصميم:** قالب السدم الموحّد جاهز للعمل",
+                "title": "Logs Ready" if ch == "security" else "Server Logs Ready",
+                "description": "**Status:** Connected successfully via `app.py`\n**Theme:** Unified NEBULA template is active",
                 "color": _LOG_COLORS["purple"],
             }
             s_ok, msg, code = _log_send_webhook(ch, emb)
@@ -2284,62 +2284,62 @@ def logs_event():
         all_ok = bool(sent) and all(x["ok"] for x in sent)
         return jsonify({"ok": all_ok, "results": sent}), (200 if all_ok else 500)
 
-    # 2. انضمام عضو جديد -> SECURITY-LOGS
+    # 2. Member join -> SECURITY-LOGS
     if event in ("member_join", "member_joined", "guild_member_add"):
         user_id = _log_clean_int(data.get("user_id"), "")
         mention = _log_fmt_mention(data.get("mention") or user_id or data.get("username"))
         count = _log_clean_int(data.get("member_count"), "?")
         is_bot = str(data.get("is_bot", "")).lower() in ("true", "1", "yes")
         created_ts = _log_to_unix(data.get("created_at"))
-        created_str = f"<t:{created_ts}:R>" if created_ts else "غير متاح"
+        created_str = f"<t:{created_ts}:R>" if created_ts else "N/A"
 
         if user_id and _log_is_duplicate(f"join:{user_id}", 10):
             return jsonify({"ok": True, "status": "skipped", "reason": "duplicate"})
 
         emb = {
-            "title": "انضمام بوت | Bot Joined" if is_bot else "انضمام عضو جديد | Member Joined",
+            "title": "Bot Joined" if is_bot else "Member Joined",
             "description": (
-                f"**العضو:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
-                f"**الحالة:** {'بوت مضاف إلى السيرفر' if is_bot else 'بانتظار إتمام التوثيق'}"
+                f"**Member:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
+                f"**Status:** {'Bot added to the server' if is_bot else 'Pending verification'}"
             ),
             "color": _LOG_COLORS["amber"] if is_bot else _LOG_COLORS["green"],
             "fields": [
-                {"name": "عمر الحساب", "value": created_str, "inline": True},
-                {"name": "إجمالي الأعضاء", "value": count, "inline": True},
+                {"name": "Account Age", "value": created_str, "inline": True},
+                {"name": "Total Members", "value": count, "inline": True},
             ],
         }
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("security", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "security"}), (200 if s_ok else code)
 
-    # 3. مغادرة عضو -> SECURITY-LOGS
+    # 3. Member leave -> SECURITY-LOGS
     if event in ("member_leave", "member_left", "guild_member_remove"):
         user_id = _log_clean_int(data.get("user_id"), "")
-        username = _log_clean_str(data.get("username")) or (f"<@{user_id}>" if user_id else "عضو")
+        username = _log_clean_str(data.get("username")) or (f"<@{user_id}>" if user_id else "Member")
         count = _log_clean_int(data.get("member_count"), "?")
         joined_ts = _log_to_unix(data.get("joined_at"))
-        joined_str = f"<t:{joined_ts}:R>" if joined_ts else "غير متاح"
+        joined_str = f"<t:{joined_ts}:R>" if joined_ts else "N/A"
 
         if user_id and _log_is_duplicate(f"leave:{user_id}", 10):
             return jsonify({"ok": True, "status": "skipped", "reason": "duplicate"})
 
         emb = {
-            "title": "مغادرة عضو | Member Left",
+            "title": "Member Left",
             "description": (
-                f"**العضو:** {username}" + (f" (`{user_id}`)" if user_id else "") + "\n"
-                "**نوع المغادرة:** خروج من السيرفر"
+                f"**Member:** {username}" + (f" (`{user_id}`)" if user_id else "") + "\n"
+                "**Action:** Left the server"
             ),
             "color": _LOG_COLORS["slate"],
             "fields": [
-                {"name": "انضم في", "value": joined_str, "inline": True},
-                {"name": "إجمالي الأعضاء", "value": count, "inline": True},
+                {"name": "Joined", "value": joined_str, "inline": True},
+                {"name": "Total Members", "value": count, "inline": True},
             ],
         }
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("security", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "security"}), (200 if s_ok else code)
 
-    # 4. نجاح التوثيق -> SECURITY-LOGS (مع منع التكرار لمدة 30 ثانية)
+    # 4. Member verified -> SECURITY-LOGS (dedup for 30s)
     if event in ("member_verified", "verified"):
         user_id = _log_clean_int(data.get("user_id"), "")
         mention = _log_fmt_mention(data.get("mention") or user_id or data.get("username"))
@@ -2351,28 +2351,28 @@ def logs_event():
             return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_verified"})
 
         emb = {
-            "title": "تم توثيق عضو | Member Verified",
+            "title": "Member Verified",
             "description": (
-                f"**العضو:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
-                "**الحالة:** اجتاز التحقّق الحسابي بنجاح"
+                f"**Member:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
+                "**Status:** Passed math verification"
             ),
             "color": _LOG_COLORS["green"],
             "fields": [
-                {"name": "المحاولات", "value": f"{attempts} / {max_att}", "inline": True},
-                {"name": "المدة", "value": f"{duration}s", "inline": True},
+                {"name": "Attempts", "value": f"{attempts} / {max_att}", "inline": True},
+                {"name": "Duration", "value": f"{duration}s", "inline": True},
             ],
         }
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("security", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "security"}), (200 if s_ok else code)
 
-    # 5. الطرد التلقائي والعقوبات -> SECURITY-LOGS
+    # 5. Auto-kick & security actions -> SECURITY-LOGS
     if event in ("auto_kick", "security_action"):
         user_id = _log_clean_int(data.get("user_id") or data.get("target_id"), "")
         mention = _log_fmt_mention(data.get("mention") or user_id or data.get("username"))
-        executor = _log_clean_str(data.get("executor")) or "النظام التلقائي (Ahmose Bot)"
-        reason = _log_clean_str(data.get("reason")) or "لم يُذكر سبب"
-        title = _log_clean_str(data.get("title")) or "طرد تلقائي | Auto-Kick"
+        executor = _log_clean_str(data.get("executor")) or "Automated System (Ahmose Bot)"
+        reason = _log_clean_str(data.get("reason")) or "No reason provided"
+        title = _log_clean_str(data.get("title")) or "Auto-Kick"
         duration = _log_clean_str(data.get("duration"))
 
         if user_id and _log_is_duplicate(f"sec:{title}:{user_id}", 10):
@@ -2381,18 +2381,17 @@ def logs_event():
         emb = {
             "title": title,
             "description": (
-                f"**العضو:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
-                f"**المنفّذ:** {executor}\n"
-                f"**السبب:** {reason}"
+                f"**Member:** {mention}" + (f" (`{user_id}`)" if user_id else "") + "\n"
+                f"**By:** {executor}\n"
+                f"**Reason:** {reason}"
             ),
             "color": _LOG_COLORS["red"],
         }
         if duration:
-            emb["fields"] = [{"name": "المدة", "value": duration, "inline": True}]
+            emb["fields"] = [{"name": "Duration", "value": duration, "inline": True}]
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("security", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "security"}), (200 if s_ok else code)
-
     # 6. Voice channel activity -> SERVER-LOGS (ignore self mute/deafen)
     if event in ("voice_update", "voice_state_update"):
         def _clean_count(val):
@@ -2475,7 +2474,7 @@ def logs_event():
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("server", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "server"}), (200 if s_ok else code)
-    # 7. تعديل الرسائل النصية -> SERVER-LOGS
+    # 7. Message edits -> SERVER-LOGS
     if event in ("message_edit", "message_update"):
         is_bot = str(data.get("is_bot", "")).lower() in ("true", "1", "yes")
         if is_bot:
@@ -2491,23 +2490,23 @@ def logs_event():
         channel_id = _log_clean_int(data.get("channel_id"), "")
         jump_url = _log_clean_str(data.get("jump_url"))
 
-        ch_part = f"<#{channel_id}>" if channel_id else "قناة نصية"
-        link_part = f" • [الانتقال إلى الرسالة]({jump_url})" if jump_url.startswith("http") else ""
+        ch_part = f"<#{channel_id}>" if channel_id else "Text Channel"
+        link_part = f" • [Jump to Message]({jump_url})" if jump_url.startswith("http") else ""
 
         emb = {
-            "title": "تعديل رسالة | Message Edited",
-            "description": f"**العضو:** {mention}\n**القناة:** {ch_part}{link_part}",
+            "title": "Message Edited",
+            "description": f"**Member:** {mention}\n**Channel:** {ch_part}{link_part}",
             "color": _LOG_COLORS["amber"],
             "fields": [
-                {"name": "قبل التعديل", "value": (before_txt[:1000] if before_txt else "فارغ"), "inline": False},
-                {"name": "بعد التعديل", "value": (after_txt[:1000] if after_txt else "فارغ"), "inline": False},
+                {"name": "Before", "value": (before_txt[:1000] if before_txt else "Empty"), "inline": False},
+                {"name": "After", "value": (after_txt[:1000] if after_txt else "Empty"), "inline": False},
             ],
         }
         _log_apply_thumb(emb, data.get("avatar_url"))
         s_ok, msg, code = _log_send_webhook("server", emb)
         return jsonify({"ok": s_ok, "status": msg, "channel": "server"}), (200 if s_ok else code)
 
-    # 8. أحداث Audit Log القادمة من تدفّق Kite -> توزيع ذكي بين القناتين
+    # 8. Audit Log events from Kite -> smart routing between both channels
     action = re.sub(r"[\s\-]+", "_", _log_clean_str(data.get("action") or "unknown").lower())
     target_raw = _log_clean_str(data.get("target"))
     target_id = _log_clean_int(data.get("target_id"), "")
@@ -2516,7 +2515,7 @@ def logs_event():
 
     channel_kind, title, color_key = _AUDIT_ACTION_META.get(
         action,
-        ("server", f"تعديل في السيرفر | {action.replace('_', ' ').title()}", "purple"),
+        ("server", action.replace("_", " ").title(), "purple"),
     )
 
     raw_changes = data.get("changes")
@@ -2525,22 +2524,22 @@ def logs_event():
     if is_timeout:
         channel_kind = "security"
         if timeout_active:
-            title, color_key = "تايم أوت | Member Timeout", "red"
+            title, color_key = "Member Timeout", "red"
         else:
-            title, color_key = "رفع تايم أوت | Timeout Removed", "blue"
+            title, color_key = "Timeout Removed", "blue"
 
-    # تجاهل التعديلات الصامتة التي لا تحتوي إلا على قيم صفرية افتراضية
+    # Ignore silent updates containing only default zero values
     is_update_action = action.endswith("_update") or action == "guild_update"
     if is_update_action and not change_lines and not reason:
         return jsonify({"ok": True, "status": "skipped", "reason": "noise_filtered"})
-    # منع التكرار السريع لنفس حدث الـ Audit Log
+    # Deduplicate rapid Audit Log entries
     dedup_sig = hashlib.sha256(
         f"{action}:{target_id}:{executor_raw}:{json.dumps(change_lines, ensure_ascii=False)}".encode("utf-8")
     ).hexdigest()[:20]
     if _log_is_duplicate(f"audit:{dedup_sig}", 5):
         return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_audit"})
 
-    # تنسيق العنصر المستهدف (مع استخراج اسم العنصر المحذوف ومنع عرض المنشن الخام مقلوباً)
+    # Format target entity (extract deleted name and prevent flipped raw mentions)
     deleted_name = _log_extract_deleted_name(raw_changes)
     if target_id and action.startswith("member_"):
         target_disp = f"<@{target_id}>"
@@ -2555,18 +2554,18 @@ def logs_event():
     elif target_id:
         target_disp = f"`{target_id}`"
     else:
-        target_disp = "السيرفر"
-    executor_disp = _log_fmt_mention(executor_raw) if executor_raw else "غير محدد"
-    target_label = "العضو" if action.startswith("member_") else "العنصر"
+        target_disp = "Server"
+    executor_disp = _log_fmt_mention(executor_raw) if executor_raw else "Unknown"
+    target_label = "Member" if action.startswith("member_") else "Target"
 
     desc_lines = [
         f"**{target_label}:** {target_disp}",
     ]
     if target_id and target_disp != f"`{target_id}`":
-        desc_lines.append(f"**المعرّف:** `{target_id}`")
-    desc_lines.append(f"**بواسطة:** {executor_disp}")
+        desc_lines.append(f"**ID:** `{target_id}`")
+    desc_lines.append(f"**By:** {executor_disp}")
     if reason:
-        desc_lines.append(f"**السبب:** {reason}")
+        desc_lines.append(f"**Reason:** {reason}")
 
     emb = {
         "title": title,
@@ -2578,7 +2577,7 @@ def logs_event():
         changes_text = "\n".join(change_lines)
         if len(changes_text) > 1000:
             changes_text = changes_text[:985] + "\n..."
-        emb["fields"] = [{"name": "التغييرات", "value": changes_text, "inline": False}]
+        emb["fields"] = [{"name": "Changes", "value": changes_text, "inline": False}]
 
     _log_apply_thumb(emb, data.get("icon_url") or data.get("avatar_url"))
     s_ok, msg, code = _log_send_webhook(channel_kind, emb)
