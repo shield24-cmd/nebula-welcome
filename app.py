@@ -2111,9 +2111,18 @@ def _log_format_audit_changes(raw_changes, action=""):
     lines = []
     is_timeout = False
     timeout_active = False
+    voice_mod = {"mute": None, "deaf": None}
 
     if raw_changes is None:
-        return lines, is_timeout, timeout_active
+        return lines, is_timeout, timeout_active, voice_mod
+
+    def _parse_toggle(val):
+        s = "" if val is None else str(val).strip().lower()
+        if s in ("true", "1", "yes", "on", "enabled"):
+            return True
+        if s in ("false", "0", "no", "off", "disabled"):
+            return False
+        return None
 
     def _handle_pair(key_raw, old_val, new_val, has_arrow=True):
         nonlocal is_timeout, timeout_active
@@ -2128,6 +2137,24 @@ def _log_format_audit_changes(raw_changes, action=""):
             else:
                 lines.append("• **Timeout:** Removed")
             return
+        if key in (
+            "mute", "server_mute", "server mute", "is_muted", "muted",
+            "deaf", "server_deaf", "server deaf", "is_deafened", "deafened",
+        ):
+            new_state = _parse_toggle(new_val)
+            if new_state is None and has_arrow and _log_is_empty(new_val):
+                old_state = _parse_toggle(old_val)
+                if old_state is not None:
+                    new_state = not old_state
+            if new_state is not None:
+                is_mute = key in ("mute", "server_mute", "server mute", "is_muted", "muted")
+                if is_mute:
+                    voice_mod["mute"] = new_state
+                    lines.append(f"• **Server Mute:** {'Enabled' if new_state else 'Disabled'}")
+                else:
+                    voice_mod["deaf"] = new_state
+                    lines.append(f"• **Server Deafen:** {'Enabled' if new_state else 'Disabled'}")
+                return
         if key == "permission_overwrites":
             lines.extend(_log_summarize_overwrites(old_val, new_val))
             return
@@ -2163,7 +2190,7 @@ def _log_format_audit_changes(raw_changes, action=""):
     if parsed_list is None and isinstance(raw_changes, str):
         stripped = raw_changes.strip()
         if _log_is_empty(stripped):
-            return lines, is_timeout, timeout_active
+            return lines, is_timeout, timeout_active, voice_mod
         if stripped.startswith("["):
             try:
                 p = json.loads(stripped)
@@ -2181,15 +2208,15 @@ def _log_format_audit_changes(raw_changes, action=""):
         for item in parsed_list:
             if isinstance(item, dict) and "key" in item:
                 k = item.get("key", "")
-                old_v = item.get("old_value")
-                new_v = item.get("new_value")
+                old_v = item.get("old_value") if "old_value" in item else item.get("old", item.get("before"))
+                new_v = item.get("new_value") if "new_value" in item else item.get("new", item.get("after"))
                 if k in ("$add", "$remove") and isinstance(new_v, list):
                     names = [str(r.get("name", r.get("id", ""))) for r in new_v if isinstance(r, dict)]
                     if names:
                         _handle_pair(k, None, ", ".join(names), has_arrow=False)
                 else:
                     _handle_pair(k, old_v, new_v, has_arrow=True)
-        return lines[:12], is_timeout, timeout_active
+        return lines[:12], is_timeout, timeout_active, voice_mod
 
     # 2) Raw text format from Kite (lines separated by \n)
     text = str(raw_changes)
@@ -2208,7 +2235,7 @@ def _log_format_audit_changes(raw_changes, action=""):
         else:
             _handle_pair(k_raw, None, rest, has_arrow=False)
 
-    return lines[:12], is_timeout, timeout_active
+    return lines[:12], is_timeout, timeout_active, voice_mod
 
 
 def _log_fmt_mention(val, kind="user") -> str:
@@ -2520,7 +2547,7 @@ def logs_event():
     )
 
     raw_changes = data.get("changes")
-    change_lines, is_timeout, timeout_active = _log_format_audit_changes(raw_changes, action)
+    change_lines, is_timeout, timeout_active, voice_mod = _log_format_audit_changes(raw_changes, action)
 
     if is_timeout:
         channel_kind = "security"
@@ -2528,6 +2555,19 @@ def logs_event():
             title, color_key = "⏳ Member Timeout", "red"
         else:
             title, color_key = "✔️ Timeout Removed", "blue"
+    elif voice_mod.get("mute") is not None or voice_mod.get("deaf") is not None:
+        channel_kind = "server"
+        m_val = voice_mod.get("mute")
+        d_val = voice_mod.get("deaf")
+        if m_val is not None and d_val is not None:
+            title = "🔇 Server Mute & Deafen"
+            color_key = "red" if (m_val or d_val) else "blue"
+        elif m_val is not None:
+            title = "🔇 Server Mute" if m_val else "🎙️ Server Unmute"
+            color_key = "red" if m_val else "blue"
+        else:
+            title = "🔕 Server Deafen" if d_val else "🎧 Server Undeafen"
+            color_key = "red" if d_val else "blue"
 
     # Ignore silent updates containing only default zero values
     is_update_action = action.endswith("_update") or action == "guild_update"
@@ -2566,9 +2606,21 @@ def logs_event():
     else:
         target_label = "Target"
 
+    target_username = _log_clean_str(data.get("username") or data.get("target_username"))
+    if (
+        not target_username
+        and action.startswith("member_")
+        and target_raw
+        and not _log_is_raw_mention(target_raw)
+        and not target_raw.isdigit()
+    ):
+        target_username = target_raw
+
     desc_lines = [
         f"**{target_label}:** {target_disp}",
     ]
+    if target_username and action.startswith("member_") and target_disp != f"`{target_username}`":
+        desc_lines.append(f"**Username:** `{target_username}`")
     if target_id and target_disp != f"`{target_id}`":
         desc_lines.append(f"**{target_label} ID:** `{target_id}`")
     desc_lines.append(f"**By:** {executor_disp}")
