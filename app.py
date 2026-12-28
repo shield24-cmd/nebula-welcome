@@ -2556,13 +2556,20 @@ def logs_event():
     else:
         target_disp = "Server"
     executor_disp = _log_fmt_mention(executor_raw) if executor_raw else "Unknown"
-    target_label = "Member" if action.startswith("member_") else "Target"
+    if action.startswith("channel_"):
+        target_label = "Channel"
+    elif action.startswith("role_"):
+        target_label = "Role"
+    elif action.startswith("member_"):
+        target_label = "Member"
+    else:
+        target_label = "Target"
 
     desc_lines = [
         f"**{target_label}:** {target_disp}",
     ]
     if target_id and target_disp != f"`{target_id}`":
-        desc_lines.append(f"**ID:** `{target_id}`")
+        desc_lines.append(f"**{target_label} ID:** `{target_id}`")
     desc_lines.append(f"**By:** {executor_disp}")
     if reason:
         desc_lines.append(f"**Reason:** {reason}")
@@ -2573,12 +2580,23 @@ def logs_event():
         "color": _LOG_COLORS[color_key],
     }
 
+    is_delete_action = action.endswith("_delete")
+    if is_delete_action and change_lines:
+        cleaned_lines = []
+        for line in change_lines:
+            c_line = re.sub(r"\s*\(removed\)$", "", line)
+            c_line = re.sub(r"^• \*\*Permissions:\*\* Removed \((.+)\)$", r"• **Permissions:** \1", c_line)
+            if c_line == f"• **Name:** {target_disp}":
+                continue
+            cleaned_lines.append(c_line)
+        change_lines = cleaned_lines
+
     if change_lines:
         changes_text = "\n".join(change_lines)
         if len(changes_text) > 1000:
             changes_text = changes_text[:985] + "\n..."
-        emb["fields"] = [{"name": "Changes", "value": changes_text, "inline": False}]
-
+        field_name = "Details" if is_delete_action else "Changes"
+        emb["fields"] = [{"name": field_name, "value": changes_text, "inline": False}]
     _log_apply_thumb(emb, data.get("icon_url") or data.get("avatar_url"))
     s_ok, msg, code = _log_send_webhook(channel_kind, emb)
     return jsonify({"ok": s_ok, "status": msg, "channel": channel_kind}), (200 if s_ok else code)
