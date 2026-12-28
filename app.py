@@ -2654,6 +2654,281 @@ def logs_event():
     s_ok, msg, code = _log_send_webhook(channel_kind, emb)
     return jsonify({"ok": s_ok, "status": msg, "channel": channel_kind}), (200 if s_ok else code)
 # --- نهاية محرّك السجلّات ---
+# --- نظام الألوان الفلكية (Nebula Celestial Colors) ---
+import threading
+from urllib.parse import quote as _url_quote
+from nacl.signing import VerifyKey
+from nacl.exceptions import BadSignatureError
+
+COLORS_CHANNEL_ID = "1582107860995940452"
+COLORS_CUSTOM_ID = "nebula_color_select"
+COLORS_DISCORD_API = "https://discord.com/api/v10"
+
+_CELESTIAL_COLORS = [
+    ("antares", "1587201577507233822", "Antares", "قلب العقرب", "🔴", "قلب العقرب • نجم أحمر قرمزي"),
+    ("jupiter", "1587202009310822582", "Jupiter", "المشتري", "🟠", "المشتري • كوكب برتقالي كهرماني"),
+    ("saturn",  "1587203596410421381", "Saturn",  "زحل", "🪐", "زحل • كوكب ذهبي شاحب"),
+    ("canopus", "1587204329541206198", "Canopus", "سهيل", "🤍", "سهيل • نجم عاجي دافئ"),
+    ("sirius",  "1587204640540205180", "Sirius",  "الشعرى اليمانية", "❄️", "الشعرى اليمانية • نجم أبيض جليدي مزرقّ"),
+    ("uranus",  "1587204954144251944", "Uranus",  "أورانوس", "🩵", "أورانوس • كوكب تركواز جليدي"),
+    ("rigel",   "1587205202476277840", "Rigel",   "رجل الجبار", "🔵", "رجل الجبار • نجم أزرق ياقوتي"),
+    ("neptune", "1587205347490140241", "Neptune", "نبتون", "🟣", "نبتون • كوكب أزرق نيلي"),
+]
+
+_CELESTIAL_MAP = {
+    key: {"role_id": rid, "label": label, "ar": ar, "emoji": emoji, "desc": desc}
+    for key, rid, label, ar, emoji, desc in _CELESTIAL_COLORS
+}
+_CELESTIAL_ROLE_IDS = [rid for _, rid, _, _, _, _ in _CELESTIAL_COLORS]
+
+
+def _colors_discord_req(method: str, url: str, headers: dict, json_body=None):
+    for attempt in range(2):
+        resp = requests.request(method, url, headers=headers, json=json_body, timeout=10)
+        if resp.status_code == 429 and attempt == 0:
+            try:
+                wait = float(resp.json().get("retry_after", 1.0))
+            except Exception:
+                wait = 1.0
+            time.sleep(min(max(wait, 0.2), 2.5))
+            continue
+        return resp
+    return resp
+
+
+def _colors_edit_reply(app_id: str, token: str, content: str):
+    if not app_id or not token:
+        return
+    url = f"{COLORS_DISCORD_API}/webhooks/{app_id}/{token}/messages/@original"
+    try:
+        requests.patch(
+            url,
+            json={"content": content, "allowed_mentions": {"parse": []}},
+            timeout=10,
+        )
+    except Exception as e:
+        print(f"[Colors] edit reply failed: {type(e).__name__}: {e}")
+
+
+def _colors_apply_role_async(app_id: str, token: str, guild_id: str, user_id: str, current_roles: set, selected_key: str):
+    bot_token = os.environ.get("COLORS_BOT_TOKEN", "").strip()
+    if not bot_token:
+        _colors_edit_reply(app_id, token, "⚠️ المتغيّر `COLORS_BOT_TOKEN` غير مضبوط على الخادم.")
+        return
+
+    headers = {
+        "Authorization": f"Bot {bot_token}",
+        "X-Audit-Log-Reason": _url_quote("Nebula Celestial Color Selector"),
+    }
+
+    if selected_key == "remove":
+        to_remove = [rid for rid in _CELESTIAL_ROLE_IDS if rid in current_roles]
+        if not to_remove:
+            _colors_edit_reply(app_id, token, "ℹ️ لا يوجد لديك لون فلكي مُفعَّل حالياً.")
+            return
+        for rid in to_remove:
+            url = f"{COLORS_DISCORD_API}/guilds/{guild_id}/members/{user_id}/roles/{rid}"
+            resp = _colors_discord_req("DELETE", url, headers)
+            if resp.status_code not in (200, 204):
+                _colors_edit_reply(
+                    app_id,
+                    token,
+                    f"⚠️ تعذّرت إزالة اللون (HTTP `{resp.status_code}`). تأكّد من صلاحية `Manage Roles` وترتيب رتبة البوت.",
+                )
+                return
+        _colors_edit_reply(app_id, token, "✅ تمت إزالة لونك الفلكي والعودة للون الأساسي.")
+        return
+
+    choice = _CELESTIAL_MAP.get(selected_key)
+    if not choice:
+        _colors_edit_reply(app_id, token, "⚠️ خيار اللون غير معروف.")
+        return
+
+    target_rid = choice["role_id"]
+    to_remove = [rid for rid in _CELESTIAL_ROLE_IDS if rid in current_roles and rid != target_rid]
+    need_add = target_rid not in current_roles
+
+    if not to_remove and not need_add:
+        _colors_edit_reply(
+            app_id,
+            token,
+            f"ℹ️ لونك الحالي هو {choice['emoji']} <@&{target_rid}> ({choice['ar']}) بالفعل.",
+        )
+        return
+
+    try:
+        for rid in to_remove:
+            url = f"{COLORS_DISCORD_API}/guilds/{guild_id}/members/{user_id}/roles/{rid}"
+            resp = _colors_discord_req("DELETE", url, headers)
+            if resp.status_code not in (200, 204):
+                _colors_edit_reply(
+                    app_id,
+                    token,
+                    f"⚠️ تعذّر تبديل اللون السابق (HTTP `{resp.status_code}`). تأكّد من صلاحية `Manage Roles` وترتيب رتبة البوت.",
+                )
+                return
+
+        if need_add:
+            url = f"{COLORS_DISCORD_API}/guilds/{guild_id}/members/{user_id}/roles/{target_rid}"
+            resp = _colors_discord_req("PUT", url, headers)
+            if resp.status_code not in (200, 204):
+                _colors_edit_reply(
+                    app_id,
+                    token,
+                    f"⚠️ تعذّر تفعيل اللون الجديد (HTTP `{resp.status_code}`). تأكّد أن رتبة البوت أعلى من `Antares`.",
+                )
+                return
+
+        _colors_edit_reply(
+            app_id,
+            token,
+            f"✅ تم تفعيل {choice['emoji']} <@&{target_rid}> ({choice['ar']}) بنجاح.",
+        )
+    except Exception as e:
+        print(f"[Colors] role update error: {type(e).__name__}: {e}")
+        _colors_edit_reply(app_id, token, "⚠️ حدث خطأ مؤقت أثناء تحديث اللون، أعد المحاولة.")
+
+
+def _colors_build_message_payload():
+    options = [
+        {
+            "label": label,
+            "value": key,
+            "description": desc,
+            "emoji": {"name": emoji},
+        }
+        for key, _, label, _, emoji, desc in _CELESTIAL_COLORS
+    ]
+    options.append({
+        "label": "Remove Color",
+        "value": "remove",
+        "description": "إزالة اللون الفلكي الحالي والعودة للون الأساسي",
+        "emoji": {"name": "🚫"},
+    })
+
+    return {
+        "embeds": [
+            {
+                "title": "✨ Celestial Colors • ألوان السدم",
+                "description": (
+                    "Choose your celestial aura from the menu below.\n"
+                    "Selecting a new star or planet automatically replaces your previous color.\n\n"
+                    "اختر لونك الفلكي من القائمة بالأسفل؛ عند اختيار نجم أو كوكب جديد يُستبدل اللون السابق تلقائياً."
+                ),
+                "color": 0xA78BFA,
+                "footer": {"text": "Nebula • Celestial Color System"},
+            }
+        ],
+        "components": [
+            {
+                "type": 1,
+                "components": [
+                    {
+                        "type": 3,
+                        "custom_id": COLORS_CUSTOM_ID,
+                        "placeholder": "Select a star or planet...",
+                        "min_values": 1,
+                        "max_values": 1,
+                        "options": options,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+@app.route("/colors/interactions", methods=["POST"])
+def colors_interactions():
+    public_key = os.environ.get("COLORS_PUBLIC_KEY", "").strip()
+    if not public_key:
+        return jsonify({"error": "COLORS_PUBLIC_KEY not set"}), 500
+
+    signature = request.headers.get("X-Signature-Ed25519", "").strip()
+    timestamp = request.headers.get("X-Signature-Timestamp", "").strip()
+    if not signature or not timestamp:
+        return "", 401
+
+    raw_body = request.get_data(cache=True, as_text=False)
+    try:
+        verify_key = VerifyKey(bytes.fromhex(public_key))
+        verify_key.verify(timestamp.encode("utf-8") + raw_body, bytes.fromhex(signature))
+    except (BadSignatureError, ValueError, TypeError):
+        return "", 401
+
+    payload = json.loads(raw_body.decode("utf-8") or "{}")
+    itype = payload.get("type")
+
+    if itype == 1:
+        return jsonify({"type": 1})
+
+    if itype == 3:
+        data = payload.get("data") or {}
+        if data.get("custom_id") == COLORS_CUSTOM_ID:
+            values = data.get("values") or []
+            selected_key = str(values[0]).strip().lower() if values else ""
+            guild_id = str(payload.get("guild_id") or "")
+            member = payload.get("member") or {}
+            user_id = str((member.get("user") or {}).get("id") or "")
+            current_roles = {str(r) for r in (member.get("roles") or [])}
+            app_id = str(payload.get("application_id") or "")
+            token = str(payload.get("token") or "")
+
+            if not guild_id or not user_id:
+                return jsonify({
+                    "type": 4,
+                    "data": {"content": "⚠️ استخدم القائمة داخل السيرفر فقط.", "flags": 64},
+                })
+
+            threading.Thread(
+                target=_colors_apply_role_async,
+                args=(app_id, token, guild_id, user_id, current_roles, selected_key),
+                daemon=True,
+            ).start()
+            return jsonify({"type": 5, "data": {"flags": 64}})
+
+    return jsonify({"type": 4, "data": {"content": "تفاعل غير مدعوم.", "flags": 64}})
+
+
+@app.route("/colors/deploy", methods=["POST"])
+def colors_deploy():
+    ok, err_resp = _check_captcha_auth()
+    if not ok:
+        return err_resp
+
+    bot_token = os.environ.get("COLORS_BOT_TOKEN", "").strip()
+    if not bot_token:
+        return jsonify({"ok": False, "error": "COLORS_BOT_TOKEN not set"}), 500
+
+    req_data = _get_req_payload()
+    channel_id = str(req_data.get("channel_id") or COLORS_CHANNEL_ID).strip()
+    message_id = str(req_data.get("message_id") or "").strip()
+
+    headers = {
+        "Authorization": f"Bot {bot_token}",
+        "Content-Type": "application/json",
+    }
+    body = _colors_build_message_payload()
+
+    if message_id.isdigit():
+        url = f"{COLORS_DISCORD_API}/channels/{channel_id}/messages/{message_id}"
+        resp = _colors_discord_req("PATCH", url, headers, body)
+    else:
+        url = f"{COLORS_DISCORD_API}/channels/{channel_id}/messages"
+        resp = _colors_discord_req("POST", url, headers, body)
+
+    if 200 <= resp.status_code < 300:
+        msg = resp.json()
+        return jsonify({
+            "ok": True,
+            "channel_id": channel_id,
+            "message_id": msg.get("id"),
+        })
+    return jsonify({
+        "ok": False,
+        "status": resp.status_code,
+        "error": resp.text[:400],
+    }), 502
+# --- نهاية نظام الألوان الفلكية ---
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port)
