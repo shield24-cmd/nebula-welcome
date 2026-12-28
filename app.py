@@ -2415,6 +2415,7 @@ def logs_event():
         old_count = _clean_count(data.get("old_count"))
         new_count = _clean_count(data.get("new_count"))
         single_count = _clean_count(data.get("count") if "count" in data else data.get("voice_count"))
+        print(f"[VOICE_DEBUG] action={action} raw_old={data.get('old_count')!r} raw_new={data.get('new_count')!r}", flush=True)
 
         b_mute = str(data.get("before_mute", "")).lower() in ("true", "1", "yes")
         a_mute = str(data.get("after_mute", "")).lower() in ("true", "1", "yes")
