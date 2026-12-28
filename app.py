@@ -2434,7 +2434,7 @@ def logs_event():
 
         desc_lines = [f"**Member:** {mention}"]
         if user_id:
-            desc_lines.append(f"**ID:** `{user_id}`")
+            desc_lines.append(f"**Member ID:** `{user_id}`")
         fields = []
 
         if action == "join":
