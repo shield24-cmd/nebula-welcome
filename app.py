@@ -1662,6 +1662,7 @@ def captcha_verify():
             conn.execute("DELETE FROM captcha_challenges WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM captcha_cooldowns WHERE user_id = ?", (user_id,))
             conn.commit()
+            _welcome_trigger_after_verify(user_id, payload.get("guild_id"))
             return jsonify({
                 "ok": True,
                 "status": "verified",
@@ -3491,11 +3492,313 @@ def _xp_render_rank_bytes(avatar_url: str, name: str, level: int, xp: int) -> by
                 return resp.get_data()
             finally:
                 resp.close()
-def _run_xp_bot(token: str):
+
+# --- Welcome After Verify & Member Join Log (AHMOSE BOT) ---
+WELCOME_CHANNEL_NAME = "welcome"
+WELCOME_DISCORD_API = "https://discord.com/api/v10"
+_welcome_state_lock = threading.Lock()
+_welcome_state = {
+    "guild_id": None,
+    "guild_member_counts": {},
+    "channel_cache": {},
+}
+
+
+def _welcome_update_guild_cache(guild_id, member_count):
+    if not guild_id:
+        return
+    gid = str(guild_id)
+    with _welcome_state_lock:
+        if _welcome_state["guild_id"] is None:
+            _welcome_state["guild_id"] = gid
+        if member_count is not None:
+            try:
+                _welcome_state["guild_member_counts"][gid] = int(member_count)
+            except (ValueError, TypeError):
+                pass
+
+
+def _welcome_get_cached_member_count(guild_id: str):
+    with _welcome_state_lock:
+        return _welcome_state["guild_member_counts"].get(str(guild_id))
+
+
+def _welcome_discord_req(method: str, url: str, headers: dict, **kwargs):
+    kwargs.setdefault("timeout", 15)
+    resp = None
+    for attempt in range(2):
+        resp = requests.request(method, url, headers=headers, **kwargs)
+        if resp.status_code == 429 and attempt == 0:
+            try:
+                wait = float(resp.json().get("retry_after", 1.0))
+            except Exception:
+                wait = 1.0
+            time.sleep(min(max(wait, 0.2), 2.5))
+            continue
+        return resp
+    return resp
+
+
+def _welcome_resolve_guild_id(token: str, req_guild_id=None) -> str:
+    candidate = str(req_guild_id or "").strip()
+    if candidate.isdigit():
+        return candidate
+
+    for env_key in ("WELCOME_GUILD_ID", "GUILD_ID"):
+        env_gid = _xp_clean_env(env_key)
+        if env_gid.isdigit():
+            return env_gid
+
+    with _welcome_state_lock:
+        cached = _welcome_state["guild_id"]
+    if cached and str(cached).isdigit():
+        return str(cached)
+
+    headers = {"Authorization": f"Bot {token}"}
+    resp = _welcome_discord_req("GET", f"{WELCOME_DISCORD_API}/users/@me/guilds", headers)
+    if resp.status_code == 200:
+        guilds = resp.json() or []
+        if guilds:
+            gid = str(guilds[0].get("id") or "")
+            if gid.isdigit():
+                with _welcome_state_lock:
+                    _welcome_state["guild_id"] = gid
+                return gid
+    else:
+        print(f"[Welcome] Failed to resolve guild ID (HTTP {resp.status_code}): {resp.text[:200]}", flush=True)
+    return ""
+
+
+def _welcome_resolve_channel_id(token: str, guild_id: str) -> str:
+    env_cid = _xp_clean_env("WELCOME_CHANNEL_ID")
+    if env_cid.isdigit():
+        return env_cid
+
+    now = time.time()
+    with _welcome_state_lock:
+        entry = _welcome_state["channel_cache"].get(guild_id)
+        if entry and now < entry[1]:
+            return entry[0]
+
+    headers = {"Authorization": f"Bot {token}"}
+    resp = _welcome_discord_req("GET", f"{WELCOME_DISCORD_API}/guilds/{guild_id}/channels", headers)
+    if resp.status_code != 200:
+        print(f"[Welcome] Failed to list channels (HTTP {resp.status_code}): {resp.text[:200]}", flush=True)
+        return ""
+
+    channels = resp.json() or []
+    target_name = WELCOME_CHANNEL_NAME.lower()
+    exact_text = None
+    partial_text = None
+    fallback_ann = None
+
+    for ch in channels:
+        if not isinstance(ch, dict):
+            continue
+        ch_type = ch.get("type")
+        ch_id = str(ch.get("id") or "")
+        ch_name = str(ch.get("name") or "").strip().lower()
+        if not ch_id.isdigit() or not ch_name:
+            continue
+        if ch_type == 0:
+            if ch_name == target_name:
+                exact_text = ch_id
+                break
+            if target_name in ch_name and partial_text is None:
+                partial_text = ch_id
+        elif ch_type == 5 and target_name in ch_name and fallback_ann is None:
+            fallback_ann = ch_id
+
+    chosen = exact_text or partial_text or fallback_ann or ""
+    if chosen:
+        with _welcome_state_lock:
+            _welcome_state["channel_cache"][guild_id] = (chosen, now + 300)
+    else:
+        print(
+            f"[Welcome] No '{WELCOME_CHANNEL_NAME}' channel found in guild {guild_id}. "
+            "Set WELCOME_CHANNEL_ID in Render if renamed.",
+            flush=True,
+        )
+    return chosen
+
+
+def _welcome_build_avatar_url(guild_id: str, user_id: str, member_data: dict, user_obj: dict) -> str:
+    guild_av = member_data.get("avatar")
+    if guild_av:
+        return f"https://cdn.discordapp.com/guilds/{guild_id}/users/{user_id}/avatars/{guild_av}.png?size=256"
+    global_av = user_obj.get("avatar")
+    if global_av:
+        return f"https://cdn.discordapp.com/avatars/{user_id}/{global_av}.png?size=256"
+    try:
+        idx = (int(user_id) >> 22) % 6
+    except (ValueError, TypeError):
+        idx = 0
+    return f"https://cdn.discordapp.com/embed/avatars/{idx}.png"
+
+
+def _welcome_render_bytes(avatar_url: str, name: str, count, joined_ts) -> bytes:
+    with _xp_render_lock:
+        with app.test_request_context(
+            "/welcome",
+            query_string={
+                "avatar": avatar_url,
+                "name": name,
+                "count": str(count),
+                "joined": "" if joined_ts is None else str(joined_ts),
+            },
+        ):
+            resp = welcome_card()
+            try:
+                resp.direct_passthrough = False
+                return resp.get_data()
+            finally:
+                resp.close()
+
+
+def _welcome_send_after_verify(user_id: str, req_guild_id=None):
+    try:
+        uid = str(user_id or "").strip()
+        if not uid.isdigit():
+            return
+        if _log_is_duplicate(f"welcome_verified:{uid}", 60):
+            print(f"[Welcome] Skipped duplicate welcome for {uid}.", flush=True)
+            return
+
+        token = _xp_clean_env("AHMOSE_BOT_TOKEN")
+        if not token:
+            print("[Welcome] AHMOSE_BOT_TOKEN is not set, cannot send welcome.", flush=True)
+            return
+
+        guild_id = _welcome_resolve_guild_id(token, req_guild_id)
+        if not guild_id:
+            print(f"[Welcome] Could not determine guild_id for user {uid}.", flush=True)
+            return
+
+        channel_id = _welcome_resolve_channel_id(token, guild_id)
+        if not channel_id:
+            return
+
+        headers = {"Authorization": f"Bot {token}"}
+        mem_resp = _welcome_discord_req(
+            "GET",
+            f"{WELCOME_DISCORD_API}/guilds/{guild_id}/members/{uid}",
+            headers,
+        )
+        if mem_resp.status_code != 200:
+            print(
+                f"[Welcome] Member fetch failed for {uid} (HTTP {mem_resp.status_code}): {mem_resp.text[:200]}",
+                flush=True,
+            )
+            return
+
+        member_data = mem_resp.json() or {}
+        user_obj = member_data.get("user") or {}
+        if user_obj.get("bot"):
+            return
+
+        raw_name = (
+            member_data.get("nick")
+            or user_obj.get("global_name")
+            or user_obj.get("username")
+            or "Member"
+        )
+        display_name = "".join(ch for ch in str(raw_name) if ord(ch) < 0x10000 and ch.isprintable()).strip()
+        if not display_name:
+            display_name = str(user_obj.get("username") or "Member").strip() or "Member"
+
+        avatar_url = _welcome_build_avatar_url(guild_id, uid, member_data, user_obj)
+        joined_ts = _log_to_unix(member_data.get("joined_at")) or int(time.time())
+
+        member_count = _welcome_get_cached_member_count(guild_id)
+        if member_count is None:
+            g_resp = _welcome_discord_req(
+                "GET",
+                f"{WELCOME_DISCORD_API}/guilds/{guild_id}?with_counts=true",
+                headers,
+            )
+            if g_resp.status_code == 200:
+                g_data = g_resp.json() or {}
+                approx = g_data.get("approximate_member_count")
+                if approx is not None:
+                    member_count = approx
+        if member_count is None:
+            member_count = "?"
+
+        jpeg_bytes = _welcome_render_bytes(avatar_url, display_name, member_count, joined_ts)
+
+        payload_json = {
+            "content": f"هلا بك <@{uid}> 👋",
+            "allowed_mentions": {"parse": [], "users": [uid]},
+            "attachments": [{"id": 0, "filename": "welcome.jpg"}],
+        }
+        send_resp = _welcome_discord_req(
+            "POST",
+            f"{WELCOME_DISCORD_API}/channels/{channel_id}/messages",
+            headers,
+            data={"payload_json": json.dumps(payload_json, ensure_ascii=False)},
+            files={"files[0]": ("welcome.jpg", BytesIO(jpeg_bytes), "image/jpeg")},
+        )
+        if 200 <= send_resp.status_code < 300:
+            print(
+                f"[Welcome] Sent welcome card for {uid} ({display_name}) to channel {channel_id} (#{member_count}).",
+                flush=True,
+            )
+        else:
+            print(
+                f"[Welcome] Send failed for {uid} to {channel_id} (HTTP {send_resp.status_code}): {send_resp.text[:250]}",
+                flush=True,
+            )
+    except Exception as e:
+        print(f"[Welcome] Error for {user_id}: {type(e).__name__}: {e}", flush=True)
+
+
+def _welcome_trigger_after_verify(user_id: str, req_guild_id=None):
+    threading.Thread(
+        target=_welcome_send_after_verify,
+        args=(str(user_id), req_guild_id),
+        name=f"nebula-welcome-{user_id}",
+        daemon=True,
+    ).start()
+
+
+def _log_member_join_sync(member):
+    try:
+        user_id = str(getattr(member, "id", "") or "")
+        if not user_id or _log_is_duplicate(f"join:{user_id}", 10):
+            return
+
+        is_bot = bool(getattr(member, "bot", False))
+        created_at = getattr(member, "created_at", None)
+        created_str = f"<t:{int(created_at.timestamp())}:R>" if created_at else "N/A"
+        guild = getattr(member, "guild", None)
+        total_members = getattr(guild, "member_count", None) if guild is not None else None
+        count_str = str(total_members) if total_members is not None else "?"
+
+        emb = {
+            "title": "🤖 Bot Joined" if is_bot else "📥 Member Joined",
+            "description": (
+                f"**Member:** {member.mention} (`{user_id}`)\n"
+                f"**Status:** {'Bot added to the server' if is_bot else 'Pending verification'}"
+            ),
+            "color": _LOG_COLORS["amber"] if is_bot else _LOG_COLORS["green"],
+            "fields": [
+                {"name": "Account Age", "value": created_str, "inline": True},
+                {"name": "Total Members", "value": count_str, "inline": True},
+            ],
+        }
+        _log_apply_thumb(emb, _xp_get_avatar_url(member))
+        s_ok, msg, code = _log_send_webhook("security", emb)
+        print(f"[Welcome/Log] Member join log for {user_id}: ok={s_ok} status={msg} code={code}", flush=True)
+    except Exception as e:
+        print(f"[Welcome/Log] Member join log error: {type(e).__name__}: {e}", flush=True)
+
+
+def _run_xp_bot(token: str, enable_members: bool = True):
     intents = discord.Intents.default()
     intents.guilds = True
     intents.messages = True
     intents.message_content = True
+    intents.members = enable_members
 
     client = discord.Client(intents=intents)
     db_ready = {"ok": False}
@@ -3506,6 +3809,12 @@ def _run_xp_bot(token: str):
             f"[XP][Bot] Connected as {client.user} (ID: {client.user.id}) | Guilds: {len(client.guilds)}",
             flush=True,
         )
+        for g in client.guilds:
+            _welcome_update_guild_cache(g.id, g.member_count)
+        print(
+            f"[Welcome/Log] Join logging active: {enable_members} (intents.members={enable_members})",
+            flush=True,
+        )
         if not db_ready["ok"]:
             try:
                 await asyncio.to_thread(_xp_init_db)
@@ -3513,6 +3822,19 @@ def _run_xp_bot(token: str):
                 print("[XP][DB] Neon user_xp table is ready.", flush=True)
             except Exception as e:
                 print(f"[XP][DB] Init error: {type(e).__name__}: {e}", flush=True)
+
+    @client.event
+    async def on_member_join(member: discord.Member):
+        if member.guild is None:
+            return
+        _welcome_update_guild_cache(member.guild.id, member.guild.member_count)
+        await asyncio.to_thread(_log_member_join_sync, member)
+
+    @client.event
+    async def on_member_remove(member: discord.Member):
+        if member.guild is None:
+            return
+        _welcome_update_guild_cache(member.guild.id, member.guild.member_count)
 
     @client.event
     async def on_message(message: discord.Message):
@@ -3651,14 +3973,26 @@ def _run_xp_bot(token: str):
             except Exception as e:
                 print(f"[XP][LevelUp] Render error: {type(e).__name__}: {e}", flush=True)
 
+    retry_without_members = False
     try:
         client.run(token, log_handler=None)
     except discord.LoginFailure:
         print("[XP][Bot] Login failed: check AHMOSE_BOT_TOKEN in Render.", flush=True)
     except discord.PrivilegedIntentsRequired:
-        print("[XP][Bot] Missing Privileged Intent: enable Message Content Intent.", flush=True)
+        if enable_members:
+            print(
+                "[Welcome/Log] Server Members Intent is disabled in Discord Developer Portal. "
+                "Retrying without members intent so XP/!rank/!top stay online.",
+                flush=True,
+            )
+            retry_without_members = True
+        else:
+            print("[XP][Bot] Missing Privileged Intent: enable Message Content Intent.", flush=True)
     except Exception as e:
         print(f"[XP][Bot] Stopped with error: {type(e).__name__}: {e}", flush=True)
+
+    if retry_without_members:
+        _run_xp_bot(token, enable_members=False)
 
 
 def _start_xp_bot_once():
