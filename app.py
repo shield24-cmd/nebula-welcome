@@ -283,23 +283,92 @@ def _build_levelup_base():
 LEVELUP_BASE = _build_levelup_base()
 
 
+def _xp_draw_levelup_name(base, pos, text, size, max_width):
+    clean_name = "".join(ch for ch in (text or "") if ord(ch) < 0x10000 and ch.isprintable()).strip()
+    if not clean_name:
+        clean_name = "Member"
+    clean_name = clean_name[:18]
+
+    is_arabic = any(
+        ("\u0600" <= ch <= "\u06ff")
+        or ("\u0750" <= ch <= "\u077f")
+        or ("\u08a0" <= ch <= "\u08ff")
+        for ch in clean_name
+    )
+
+    draw = ImageDraw.Draw(base)
+    cur_size = size if len(clean_name) <= 12 else (size - 3 if len(clean_name) <= 15 else size - 6)
+    cur_size = max(16, cur_size)
+
+    if is_arabic:
+        use_raqm = features.check("raqm")
+        draw_dir = "rtl" if use_raqm else "ltr"
+        display_name = clean_name if use_raqm else format_arabic_text(clean_name)
+        while cur_size >= 16:
+            try:
+                font_name = load_arabic_font(cur_size * _LEVELUP_SCALE)
+            except Exception:
+                font_name = load_font(cur_size * _LEVELUP_SCALE)
+            bbox = draw.textbbox((0, 0), display_name, font=font_name, direction=draw_dir)
+            if (bbox[2] - bbox[0]) <= max_width or cur_size == 16:
+                break
+            cur_size -= 1
+        x, y = pos
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        tx = x - tw // 2 - bbox[0]
+        ty = y - th // 2 - bbox[1]
+        draw.text((tx + 2, ty + 2), display_name, font=font_name, fill=(0, 0, 0, 195), direction=draw_dir)
+        draw.text((tx, ty), display_name, font=font_name, fill=(242, 236, 255, 255), direction=draw_dir)
+        return
+
+    font_name = load_font(cur_size * _LEVELUP_SCALE)
+    while cur_size > 16 and draw.textlength(clean_name, font=font_name) > max_width:
+        cur_size -= 1
+        font_name = load_font(cur_size * _LEVELUP_SCALE)
+
+    draw_luxury_text(
+        base,
+        pos,
+        clean_name,
+        font_name,
+        top_color=(255, 255, 255),
+        bottom_color=(214, 200, 255),
+        glow_color=(158, 102, 255, 130),
+        glow_radius=3 * _LEVELUP_SCALE,
+    )
+
+
 @app.route("/levelup")
 def levelup_card():
     t0 = time.perf_counter()
     avatar_url = request.args.get("avatar", "")
+    username = request.args.get("name", "Member")
     raw_level = request.args.get("level", "1")
+    raw_old_level = request.args.get("old_level", "")
+
     try:
         level = int(raw_level)
     except (ValueError, TypeError):
         level = 1
 
+    old_level = None
+    if raw_old_level != "":
+        try:
+            old_level = int(raw_old_level)
+        except (ValueError, TypeError):
+            old_level = None
+
+    tier_name, _ = get_tier_info(level)
     tier = get_tier_colors(level)
+    is_tier_up = (old_level is not None) and (
+        (old_level < 10 <= level) or (old_level < 20 <= level)
+    )
 
     SCALE = _LEVELUP_SCALE
     W, H = _LEVELUP_W, _LEVELUP_H
     base = LEVELUP_BASE.copy()
 
-    # دائرة الصورة الرمزية مع هالة مقصوصة حول الدائرة فقط
+    # Avatar with clipped glow ring
     av_size = 152 * SCALE
     av_x = 56 * SCALE
     av_y = (H - av_size) // 2
@@ -340,48 +409,117 @@ def levelup_card():
 
     pad = 12 * SCALE
     sep_x = av_x + av_size + 44 * SCALE
-    font_title = load_font(44 * SCALE)
-    font_sub = load_font(20 * SCALE)
-    font_lvl = load_font(74 * SCALE)
-    font_brand = load_font(14 * SCALE)
-
     text_cx = sep_x + (W - pad - sep_x) // 2
+    max_text_w = (W - pad - sep_x) - 56 * SCALE
 
+    # 1. Header title
+    header_text = "TIER PROMOTION!" if is_tier_up else "LEVEL UP!"
+    font_title = load_font(34 * SCALE)
     draw_luxury_text(
         base,
-        (text_cx, 68 * SCALE),
-        "LEVEL UP!",
+        (text_cx, 50 * SCALE),
+        header_text,
         font_title,
         top_color=(255, 255, 255),
-        bottom_color=(200, 168, 255),
-        glow_color=(158, 102, 255, 165),
-        glow_radius=5 * SCALE,
+        bottom_color=tier["ring_light"][:3] if is_tier_up else (200, 168, 255),
+        glow_color=tier["glow"] if is_tier_up else (158, 102, 255, 165),
+        glow_radius=4 * SCALE,
     )
+
+    # 2. Username (supports English and Arabic)
+    _xp_draw_levelup_name(base, (text_cx, 94 * SCALE), username, 26, max_text_w)
+
+    # 3. Tier badge pill
+    draw = ImageDraw.Draw(base)
+    font_tier = load_font(14 * SCALE)
+    tier_label = f"{tier_name} TIER"
+    tl_w = int(draw.textlength(tier_label, font=font_tier))
+    pill_w = tl_w + 34 * SCALE
+    pill_h = 26 * SCALE
+    pill_x1 = text_cx - pill_w // 2
+    pill_y1 = 122 * SCALE
+    pill_y2 = pill_y1 + pill_h
+    pill_fill = (tier["ring"][0] // 5, tier["ring"][1] // 5, tier["ring"][2] // 5, 215)
+    draw.rounded_rectangle(
+        (pill_x1, pill_y1, pill_x1 + pill_w, pill_y2),
+        radius=pill_h // 2,
+        fill=pill_fill,
+        outline=tier["ring"],
+        width=2 * SCALE,
+    )
+    draw.text(
+        (text_cx, (pill_y1 + pill_y2) // 2),
+        tier_label,
+        font=font_tier,
+        fill=tier["ring_light"],
+        anchor="mm",
+    )
+
+    # 4. Level transition row (LVL old -> new, or LEVEL new)
+    lvl_y = 192 * SCALE
+    font_lvl = load_font(58 * SCALE)
+    font_old = load_font(22 * SCALE)
+    new_str = str(level)
+    new_w = int(draw.textlength(new_str, font=font_lvl))
+
+    if old_level is not None and old_level != level:
+        old_str = f"LVL {old_level}"
+        old_w = int(draw.textlength(old_str, font=font_old))
+        arrow_w = 34 * SCALE
+        gap = 16 * SCALE
+        total_w = old_w + gap + arrow_w + gap + new_w
+        start_x = text_cx - total_w // 2
+        draw.text(
+            (start_x, lvl_y + 4 * SCALE),
+            old_str,
+            font=font_old,
+            fill=(195, 185, 232, 220),
+            anchor="lm",
+        )
+        ax1 = start_x + old_w + gap
+        ax2 = ax1 + arrow_w
+        ay = lvl_y + 4 * SCALE
+        draw.line([(ax1, ay), (ax2 - 8 * SCALE, ay)], fill=tier["ring_light"], width=3 * SCALE)
+        draw.polygon(
+            [(ax2, ay), (ax2 - 11 * SCALE, ay - 7 * SCALE), (ax2 - 11 * SCALE, ay + 7 * SCALE)],
+            fill=tier["ring_light"],
+        )
+        new_cx = ax2 + gap + new_w // 2
+    else:
+        lbl_str = "LEVEL"
+        lbl_w = int(draw.textlength(lbl_str, font=font_old))
+        gap = 18 * SCALE
+        total_w = lbl_w + gap + new_w
+        start_x = text_cx - total_w // 2
+        draw.text(
+            (start_x, lvl_y + 4 * SCALE),
+            lbl_str,
+            font=font_old,
+            fill=(195, 185, 232, 220),
+            anchor="lm",
+        )
+        new_cx = start_x + lbl_w + gap + new_w // 2
 
     draw_luxury_text(
         base,
-        (text_cx, 118 * SCALE),
-        "YOU REACHED LEVEL",
-        font_sub,
-        top_color=(235, 228, 255),
-        bottom_color=(180, 165, 225),
-        glow_color=(140, 110, 235, 110),
-        glow_radius=3 * SCALE,
-    )
-
-    draw_luxury_text(
-        base,
-        (text_cx, 180 * SCALE),
-        str(level),
+        (new_cx, lvl_y),
+        new_str,
         font_lvl,
         top_color=tier["text_top"],
         bottom_color=tier["text_bottom"],
         glow_color=tier["glow"],
-        glow_radius=6 * SCALE,
+        glow_radius=5 * SCALE,
     )
 
     draw = ImageDraw.Draw(base)
-    draw.text((W - 44 * SCALE, H - 36 * SCALE), "NEBULA", font=font_brand, fill=(167, 139, 250, 120), anchor="rm")
+    font_brand = load_font(12 * SCALE)
+    draw.text(
+        (W - 36 * SCALE, H - 30 * SCALE),
+        "NEBULA",
+        font=font_brand,
+        fill=(167, 139, 250, 120),
+        anchor="rm",
+    )
 
     final = base.resize((W // SCALE, H // SCALE), Image.LANCZOS)
     output = BytesIO()
@@ -3207,11 +3345,16 @@ def _xp_get_avatar_url(user) -> str:
             return ""
 
 
-def _xp_render_levelup_bytes(avatar_url: str, level: int) -> bytes:
+def _xp_render_levelup_bytes(avatar_url: str, name: str, old_level: int, level: int) -> bytes:
     with _xp_render_lock:
         with app.test_request_context(
             "/levelup",
-            query_string={"avatar": avatar_url, "level": str(level)},
+            query_string={
+                "avatar": avatar_url,
+                "name": name,
+                "old_level": str(old_level),
+                "level": str(level),
+            },
         ):
             resp = levelup_card()
             try:
@@ -3221,23 +3364,70 @@ def _xp_render_levelup_bytes(avatar_url: str, level: int) -> bytes:
                 resp.close()
 
 
-def _xp_render_rank_bytes(avatar_url: str, name: str, level: int, xp: int) -> bytes:
-    with _xp_render_lock:
-        with app.test_request_context(
-            "/rank",
-            query_string={
-                "avatar": avatar_url,
-                "name": name,
-                "level": str(level),
-                "xp": str(xp),
-            },
-        ):
-            resp = rank_card()
-            try:
-                resp.direct_passthrough = False
-                return resp.get_data()
-            finally:
-                resp.close()
+_XP_LEVELUP_VARIATIONS = (
+    ("ارتقيتَ إلى المستوى **{new_level}**.", "You leveled up to **Level {new_level}**."),
+    ("خطوة جديدة نحو الأعالي في المستوى **{new_level}**.", "A new step upward — welcome to **Level {new_level}**."),
+    ("استمر بهذا الحضور الرائع في المستوى **{new_level}**.", "Keep shining — you reached **Level {new_level}**."),
+)
+
+
+def _xp_build_levelup_payload(member, old_level: int, new_level: int):
+    tier_name, next_threshold = get_tier_info(new_level)
+    tier_hex = {
+        "BRONZE": 0xCD7F32,
+        "SILVER": 0x94B2DA,
+        "GOLD": 0xF5B942,
+    }.get(tier_name, 0xA78BFA)
+
+    if old_level < 20 <= new_level:
+        content = f"🥇🌟 قمة المدار في السُّدم! مبروك {member.mention}!\nThe zenith of NEBULA awaits you!"
+        emb = discord.Embed(
+            title="🥇 Gold Tier Unlocked",
+            description=(
+                f"بلغتَ ذروة المدار في **السُّدم**! بتألّق حضورك وثراء مساهماتك، تخطّيتَ الفئة الفضية "
+                f"ودخلتَ **الفئة الذهبية** عند المستوى **{new_level}** لتكون من أبرز نجوم هذا الفضاء.\n\n"
+                f"You have reached the zenith of **NEBULA**! Through lasting presence and meaningful "
+                f"contributions, you have ascended from Silver into the **Gold Tier** at **Level {new_level}**, "
+                f"standing among the brightest stars of our cosmos."
+            ),
+            color=tier_hex,
+            timestamp=datetime.now(timezone.utc),
+        )
+        emb.set_author(name="NEBULA • TIER PROMOTION")
+    elif old_level < 10 <= new_level:
+        content = f"🥈✨ إنجاز جديد في سماء السُّدم! مبروك {member.mention}!\nA new milestone across NEBULA!"
+        emb = discord.Embed(
+            title="🥈 Silver Tier Unlocked",
+            description=(
+                f"أضأتَ فضاء **السُّدم** بحضورك وتفاعلك، وتجاوزتَ مرحلة البداية لترتقي بجدارة "
+                f"من البرونزية إلى **الفئة الفضية** عند المستوى **{new_level}**.\n\n"
+                f"Your curiosity and steady presence shine brighter across **NEBULA** — "
+                f"you have risen from Bronze and earned your place in the **Silver Tier** at **Level {new_level}**."
+            ),
+            color=tier_hex,
+            timestamp=datetime.now(timezone.utc),
+        )
+        emb.set_author(name="NEBULA • TIER PROMOTION")
+    else:
+        ar_line, en_line = random.choice(_XP_LEVELUP_VARIATIONS)
+        content = f"🎉 تهانينا {member.mention}!\nCongratulations on leveling up!"
+        emb = discord.Embed(
+            title=f"🎉 Level {new_level} Unlocked!",
+            description=(
+                f"{ar_line.format(new_level=new_level)}\n"
+                f"{en_line.format(new_level=new_level)}"
+            ),
+            color=tier_hex,
+            timestamp=datetime.now(timezone.utc),
+        )
+        emb.set_author(name="NEBULA • LEVEL UP")
+
+    emb.add_field(name="Tier", value=f"`{tier_name}`", inline=True)
+    emb.add_field(name="Progress", value=f"`LVL {old_level} → {new_level}`", inline=True)
+    emb.add_field(name="Next Goal", value=f"`{next_threshold:,} XP`", inline=True)
+    emb.set_image(url="attachment://levelup.png")
+    emb.set_footer(text=f"Nebula • Leveling System • {tier_name} TIER")
+    return content, emb
 
 
 def _run_xp_bot(token: str):
@@ -3374,23 +3564,22 @@ def _run_xp_bot(token: str):
             return
 
         if leveled_up:
-            tier_name, _ = get_tier_info(new_level)
-            tier_note = ""
-            if old_level < 10 <= new_level:
-                tier_note = "\n🥈 مبروك دخولك **الفئة الفضية (`SILVER TIER`)**!"
-            elif old_level < 20 <= new_level:
-                tier_note = "\n🥇 مبروك دخولك **الفئة الذهبية (`GOLD TIER`)**!"
-
             try:
                 avatar_url = _xp_get_avatar_url(message.author)
+                display_name = getattr(message.author, "display_name", message.author.name)
                 png_bytes = await asyncio.to_thread(
-                    _xp_render_levelup_bytes, avatar_url, new_level
+                    _xp_render_levelup_bytes,
+                    avatar_url,
+                    display_name,
+                    old_level,
+                    new_level,
+                )
+                content, embed = _xp_build_levelup_payload(
+                    message.author, old_level, new_level
                 )
                 await message.channel.send(
-                    content=(
-                        f"✨ {message.author.mention} وصلت إلى المستوى **`{new_level}`** "
-                        f"(`{tier_name} TIER`)!{tier_note}"
-                    ),
+                    content=content,
+                    embed=embed,
                     file=discord.File(BytesIO(png_bytes), filename="levelup.png"),
                     allowed_mentions=discord.AllowedMentions(
                         users=True, roles=False, everyone=False
