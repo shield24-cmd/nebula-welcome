@@ -3309,7 +3309,7 @@ def _run_xp_bot(token: str):
                 print(f"[XP][Rank] Error: {type(e).__name__}: {e}", flush=True)
             return
         # أمر عرض لوحة الصدارة مباشرة بدون استهلاك رصيد Kite
-if low == "!top" or low.startswith("!top "):
+        if low == "!top" or low.startswith("!top "):
             now_m = time.monotonic()
             tp_key = (message.guild.id, message.author.id)
             if now_m - _xp_top_cooldowns.get(tp_key, -999.0) < XP_TOP_COOLDOWN_SECONDS:
