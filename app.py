@@ -2929,6 +2929,413 @@ def colors_deploy():
         "error": resp.text[:400],
     }), 502
 # --- نهاية نظام الألوان الفلكية ---
+# --- نظام XP والمستويات (Neon PostgreSQL + AHMOSE BOT) ---
+import asyncio
+import psycopg2
+import discord
+
+XP_PER_MESSAGE = 10
+XP_COOLDOWN_SECONDS = 60
+XP_MIN_CHARS = 5
+XP_RANK_COOLDOWN_SECONDS = 5
+
+XP_EXCLUDED_CHANNEL_KEYWORDS = (
+    "security-logs", "security_logs", "security logs",
+    "server-logs", "server_logs", "server logs",
+    "manager-chat", "manager_chat", "manager chat",
+    "verify", "welcome", "rules", "announcements",
+    "colours", "colors",
+)
+
+_xp_db_lock = threading.Lock()
+_xp_render_lock = threading.Lock()
+_xp_db_conn = None
+_xp_cooldowns = {}
+_xp_rank_cooldowns = {}
+_XP_LOCK_FD = None
+_XP_BOT_STARTED = False
+_XP_START_GUARD = threading.Lock()
+
+
+def _xp_clean_env(name: str) -> str:
+    return os.environ.get(name, "").strip().strip('"').strip("'")
+
+
+def _xp_get_excluded_ids() -> set:
+    raw = _xp_clean_env("XP_EXCLUDED_CHANNEL_IDS")
+    return {x.strip() for x in raw.split(",") if x.strip().isdigit()}
+
+
+def _xp_db_connect():
+    dsn = _xp_clean_env("DATABASE_URL")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL is not set")
+    if dsn.startswith("postgres://"):
+        dsn = "postgresql://" + dsn[len("postgres://"):]
+    kwargs = {"connect_timeout": 10}
+    if "sslmode=" not in dsn.lower():
+        kwargs["sslmode"] = "require"
+    return psycopg2.connect(dsn, **kwargs)
+
+
+def _xp_db_run(fn):
+    global _xp_db_conn
+    with _xp_db_lock:
+        last_err = None
+        for attempt in range(2):
+            try:
+                if _xp_db_conn is None or _xp_db_conn.closed != 0:
+                    _xp_db_conn = _xp_db_connect()
+                return fn(_xp_db_conn)
+            except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+                last_err = e
+                try:
+                    if _xp_db_conn is not None:
+                        _xp_db_conn.close()
+                except Exception:
+                    pass
+                _xp_db_conn = None
+                if attempt == 0:
+                    time.sleep(0.3)
+                    continue
+                raise
+            except Exception:
+                try:
+                    if _xp_db_conn is not None and _xp_db_conn.closed == 0:
+                        _xp_db_conn.rollback()
+                except Exception:
+                    pass
+                raise
+        raise last_err
+
+
+def _xp_init_db():
+    def _op(conn):
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_xp (
+                    guild_id BIGINT NOT NULL,
+                    user_id BIGINT NOT NULL,
+                    xp INTEGER NOT NULL DEFAULT 0,
+                    level INTEGER NOT NULL DEFAULT 0,
+                    total_xp INTEGER NOT NULL DEFAULT 0,
+                    messages INTEGER NOT NULL DEFAULT 0,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (guild_id, user_id)
+                )
+                """
+            )
+        conn.commit()
+
+    _xp_db_run(_op)
+
+
+def _xp_award_message(guild_id: int, user_id: int, gain: int = XP_PER_MESSAGE):
+    def _op(conn):
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO user_xp (guild_id, user_id, xp, level, total_xp, messages, updated_at)
+                VALUES (%s, %s, 0, 0, 0, 0, NOW())
+                ON CONFLICT (guild_id, user_id) DO NOTHING
+                """,
+                (guild_id, user_id),
+            )
+            cur.execute(
+                "SELECT xp, level, total_xp, messages FROM user_xp "
+                "WHERE guild_id = %s AND user_id = %s FOR UPDATE",
+                (guild_id, user_id),
+            )
+            old_xp, old_level, old_total, old_msgs = cur.fetchone()
+            new_xp = old_xp + gain
+            new_level = old_level
+            new_total = old_total + gain
+            new_msgs = old_msgs + 1
+
+            _, threshold = get_tier_info(new_level)
+            leveled_up = False
+            while new_xp >= threshold:
+                new_xp -= threshold
+                new_level += 1
+                _, threshold = get_tier_info(new_level)
+                leveled_up = True
+
+            cur.execute(
+                """
+                UPDATE user_xp
+                SET xp = %s, level = %s, total_xp = %s, messages = %s, updated_at = NOW()
+                WHERE guild_id = %s AND user_id = %s
+                """,
+                (new_xp, new_level, new_total, new_msgs, guild_id, user_id),
+            )
+        conn.commit()
+        return new_xp, new_level, old_level, leveled_up
+
+    return _xp_db_run(_op)
+
+
+def _xp_get_user(guild_id: int, user_id: int):
+    def _op(conn):
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT xp, level, total_xp, messages FROM user_xp "
+                "WHERE guild_id = %s AND user_id = %s",
+                (guild_id, user_id),
+            )
+            row = cur.fetchone()
+        conn.commit()
+        return row if row else (0, 0, 0, 0)
+
+    return _xp_db_run(_op)
+
+
+def _xp_is_channel_excluded(channel) -> bool:
+    excluded_ids = _xp_get_excluded_ids()
+    ch_id = str(getattr(channel, "id", ""))
+    if ch_id in excluded_ids:
+        return True
+    parent = getattr(channel, "parent", None)
+    if parent is not None and str(getattr(parent, "id", "")) in excluded_ids:
+        return True
+
+    names = [str(getattr(channel, "name", "")).lower()]
+    if parent is not None:
+        names.append(str(getattr(parent, "name", "")).lower())
+
+    for n in names:
+        if any(k in n for k in XP_EXCLUDED_CHANNEL_KEYWORDS):
+            return True
+    return False
+
+
+def _xp_count_meaningful_chars(content: str) -> int:
+    text = re.sub(r"https?://\S+", "", content or "")
+    text = re.sub(r"<a?:\w+:\d+>", "", text)
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def _xp_get_avatar_url(user) -> str:
+    try:
+        return str(user.display_avatar.with_format("png").with_size(256).url)
+    except Exception:
+        try:
+            return str(user.display_avatar.url)
+        except Exception:
+            return ""
+
+
+def _xp_render_levelup_bytes(avatar_url: str, level: int) -> bytes:
+    with _xp_render_lock:
+        with app.test_request_context(
+            "/levelup",
+            query_string={"avatar": avatar_url, "level": str(level)},
+        ):
+            resp = levelup_card()
+            try:
+                resp.direct_passthrough = False
+                return resp.get_data()
+            finally:
+                resp.close()
+
+
+def _xp_render_rank_bytes(avatar_url: str, name: str, level: int, xp: int) -> bytes:
+    with _xp_render_lock:
+        with app.test_request_context(
+            "/rank",
+            query_string={
+                "avatar": avatar_url,
+                "name": name,
+                "level": str(level),
+                "xp": str(xp),
+            },
+        ):
+            resp = rank_card()
+            try:
+                resp.direct_passthrough = False
+                return resp.get_data()
+            finally:
+                resp.close()
+
+
+def _run_xp_bot(token: str):
+    intents = discord.Intents.default()
+    intents.guilds = True
+    intents.messages = True
+    intents.message_content = True
+
+    client = discord.Client(intents=intents)
+    db_ready = {"ok": False}
+
+    @client.event
+    async def on_ready():
+        print(
+            f"[XP][Bot] Connected as {client.user} (ID: {client.user.id}) | Guilds: {len(client.guilds)}",
+            flush=True,
+        )
+        if not db_ready["ok"]:
+            try:
+                await asyncio.to_thread(_xp_init_db)
+                db_ready["ok"] = True
+                print("[XP][DB] Neon user_xp table is ready.", flush=True)
+            except Exception as e:
+                print(f"[XP][DB] Init error: {type(e).__name__}: {e}", flush=True)
+
+    @client.event
+    async def on_message(message: discord.Message):
+        if message.guild is None or message.author.bot or message.webhook_id is not None:
+            return
+
+        content = (message.content or "").strip()
+        low = content.lower()
+
+        # أمر عرض بطاقة المستوى مباشرة بدون استهلاك رصيد Kite
+        if low == "!rank" or low.startswith("!rank "):
+            now_m = time.monotonic()
+            rk_key = (message.guild.id, message.author.id)
+            if now_m - _xp_rank_cooldowns.get(rk_key, -999.0) < XP_RANK_COOLDOWN_SECONDS:
+                return
+            _xp_rank_cooldowns[rk_key] = now_m
+            if len(_xp_rank_cooldowns) > 1000:
+                cutoff = now_m - XP_RANK_COOLDOWN_SECONDS
+                for k in [k for k, v in _xp_rank_cooldowns.items() if v < cutoff]:
+                    _xp_rank_cooldowns.pop(k, None)
+
+            target = message.author
+            if message.mentions and not message.mentions[0].bot:
+                target = message.mentions[0]
+
+            try:
+                if not db_ready["ok"]:
+                    await asyncio.to_thread(_xp_init_db)
+                    db_ready["ok"] = True
+                xp, level, _, _ = await asyncio.to_thread(
+                    _xp_get_user, message.guild.id, target.id
+                )
+                avatar_url = _xp_get_avatar_url(target)
+                display_name = getattr(target, "display_name", target.name)
+                png_bytes = await asyncio.to_thread(
+                    _xp_render_rank_bytes, avatar_url, display_name, level, xp
+                )
+                await message.channel.send(
+                    file=discord.File(BytesIO(png_bytes), filename="rank.png"),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except (discord.Forbidden, discord.HTTPException) as e:
+                print(f"[XP][Rank] Send failed: {type(e).__name__}: {e}", flush=True)
+            except Exception as e:
+                print(f"[XP][Rank] Error: {type(e).__name__}: {e}", flush=True)
+            return
+
+        # تجاهل بقية الأوامر النصية والقنوات المستثناة والرسائل القصيرة
+        if content.startswith("!"):
+            return
+        if _xp_is_channel_excluded(message.channel):
+            return
+        if _xp_count_meaningful_chars(content) < XP_MIN_CHARS:
+            return
+
+        now_m = time.monotonic()
+        cd_key = (message.guild.id, message.author.id)
+        prev_ts = _xp_cooldowns.get(cd_key, -999.0)
+        if now_m - prev_ts < XP_COOLDOWN_SECONDS:
+            return
+        _xp_cooldowns[cd_key] = now_m
+        if len(_xp_cooldowns) > 2000:
+            cutoff = now_m - XP_COOLDOWN_SECONDS
+            for k in [k for k, v in _xp_cooldowns.items() if v < cutoff]:
+                _xp_cooldowns.pop(k, None)
+
+        try:
+            if not db_ready["ok"]:
+                await asyncio.to_thread(_xp_init_db)
+                db_ready["ok"] = True
+            new_xp, new_level, old_level, leveled_up = await asyncio.to_thread(
+                _xp_award_message, message.guild.id, message.author.id, XP_PER_MESSAGE
+            )
+        except Exception as e:
+            _xp_cooldowns[cd_key] = prev_ts
+            print(f"[XP][DB] Award error: {type(e).__name__}: {e}", flush=True)
+            return
+
+        if leveled_up:
+            tier_name, _ = get_tier_info(new_level)
+            tier_note = ""
+            if old_level < 10 <= new_level:
+                tier_note = "\n🥈 مبروك دخولك **الفئة الفضية (`SILVER TIER`)**!"
+            elif old_level < 20 <= new_level:
+                tier_note = "\n🥇 مبروك دخولك **الفئة الذهبية (`GOLD TIER`)**!"
+
+            try:
+                avatar_url = _xp_get_avatar_url(message.author)
+                png_bytes = await asyncio.to_thread(
+                    _xp_render_levelup_bytes, avatar_url, new_level
+                )
+                await message.channel.send(
+                    content=(
+                        f"✨ {message.author.mention} وصلت إلى المستوى **`{new_level}`** "
+                        f"(`{tier_name} TIER`)!{tier_note}"
+                    ),
+                    file=discord.File(BytesIO(png_bytes), filename="levelup.png"),
+                    allowed_mentions=discord.AllowedMentions(
+                        users=True, roles=False, everyone=False
+                    ),
+                )
+            except (discord.Forbidden, discord.HTTPException) as e:
+                print(f"[XP][LevelUp] Send failed: {type(e).__name__}: {e}", flush=True)
+            except Exception as e:
+                print(f"[XP][LevelUp] Render error: {type(e).__name__}: {e}", flush=True)
+
+    try:
+        client.run(token, log_handler=None)
+    except discord.LoginFailure:
+        print("[XP][Bot] Login failed: check AHMOSE_BOT_TOKEN in Render.", flush=True)
+    except discord.PrivilegedIntentsRequired:
+        print("[XP][Bot] Missing Privileged Intent: enable Message Content Intent.", flush=True)
+    except Exception as e:
+        print(f"[XP][Bot] Stopped with error: {type(e).__name__}: {e}", flush=True)
+
+
+def _start_xp_bot_once():
+    global _XP_LOCK_FD, _XP_BOT_STARTED
+    token = _xp_clean_env("AHMOSE_BOT_TOKEN")
+    dsn = _xp_clean_env("DATABASE_URL")
+    if not token or not dsn:
+        missing = []
+        if not token:
+            missing.append("AHMOSE_BOT_TOKEN")
+        if not dsn:
+            missing.append("DATABASE_URL")
+        print(f"[XP][Bot] Skipped startup, missing env: {', '.join(missing)}", flush=True)
+        return
+
+    with _XP_START_GUARD:
+        if _XP_BOT_STARTED:
+            return
+        try:
+            import fcntl
+            fd = open("/tmp/nebula_xp_bot.lock", "w")
+            fcntl.flock(fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _XP_LOCK_FD = fd
+        except ImportError:
+            pass
+        except BlockingIOError:
+            print("[XP][Bot] Another worker already owns the Gateway lock.", flush=True)
+            return
+
+        _XP_BOT_STARTED = True
+        t = threading.Thread(
+            target=_run_xp_bot,
+            args=(token,),
+            name="nebula-xp-bot",
+            daemon=True,
+        )
+        t.start()
+        print("[XP][Bot] Starting AHMOSE XP Gateway thread...", flush=True)
+
+
+_start_xp_bot_once()
+# --- نهاية نظام XP والمستويات ---
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port)
