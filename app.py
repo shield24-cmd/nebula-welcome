@@ -3792,8 +3792,40 @@ def _log_member_join_sync(member):
     except Exception as e:
         print(f"[Welcome/Log] Member join log error: {type(e).__name__}: {e}", flush=True)
 
+def _log_member_leave_sync(member):
+    try:
+        user_id = str(getattr(member, "id", "") or "")
+        if not user_id or _log_is_duplicate(f"leave:{user_id}", 10):
+            return
 
+        is_bot = bool(getattr(member, "bot", False))
+        display_name = getattr(member, "display_name", None) or getattr(member, "name", None)
+        member_label = str(display_name).strip() if display_name else f"<@{user_id}>"
+        joined_at = getattr(member, "joined_at", None)
+        joined_str = f"<t:{int(joined_at.timestamp())}:R>" if joined_at else "N/A"
+        guild = getattr(member, "guild", None)
+        total_members = getattr(guild, "member_count", None) if guild is not None else None
+        count_str = str(total_members) if total_members is not None else "?"
+
+        emb = {
+            "title": "🤖 Bot Left" if is_bot else "📤 Member Left",
+            "description": (
+                f"**Member:** {member_label} (`{user_id}`)\n"
+                f"**Action:** {'Bot removed from the server' if is_bot else 'Left the server'}"
+            ),
+            "color": _LOG_COLORS["slate"],
+            "fields": [
+                {"name": "Joined", "value": joined_str, "inline": True},
+                {"name": "Total Members", "value": count_str, "inline": True},
+            ],
+        }
+        _log_apply_thumb(emb, _xp_get_avatar_url(member))
+        s_ok, msg, code = _log_send_webhook("security", emb)
+        print(f"[Welcome/Log] Member leave log for {user_id}: ok={s_ok} status={msg} code={code}", flush=True)
+    except Exception as e:
+        print(f"[Welcome/Log] Member leave log error: {type(e).__name__}: {e}", flush=True)
 def _run_xp_bot(token: str, enable_members: bool = True):
+    
     intents = discord.Intents.default()
     intents.guilds = True
     intents.messages = True
@@ -3832,6 +3864,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
 
     @client.event
     async def on_member_remove(member: discord.Member):
+        await asyncio.to_thread(_log_member_leave_sync, member)
         if member.guild is None:
             return
         _welcome_update_guild_cache(member.guild.id, member.guild.member_count)
