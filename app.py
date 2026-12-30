@@ -3394,6 +3394,10 @@ def _xp_build_levelup_payload(member, old_level: int, new_level: int):
             timestamp=datetime.now(timezone.utc),
         )
         emb.set_author(name="NEBULA • TIER PROMOTION")
+        emb.add_field(name="Tier", value=f"`{tier_name}`", inline=True)
+        emb.add_field(name="Progress", value=f"`LVL {old_level} → {new_level}`", inline=True)
+        emb.add_field(name="Next Goal", value=f"`{next_threshold:,} XP`", inline=True)
+        emb.set_footer(text=f"Nebula • Leveling System • {tier_name} TIER")
     elif old_level < 10 <= new_level:
         content = f"🥈✨ إنجاز جديد في سماء السُّدم! مبروك {member.mention}!\nA new milestone across NEBULA!"
         emb = discord.Embed(
@@ -3408,25 +3412,20 @@ def _xp_build_levelup_payload(member, old_level: int, new_level: int):
             timestamp=datetime.now(timezone.utc),
         )
         emb.set_author(name="NEBULA • TIER PROMOTION")
+        emb.add_field(name="Tier", value=f"`{tier_name}`", inline=True)
+        emb.add_field(name="Progress", value=f"`LVL {old_level} → {new_level}`", inline=True)
+        emb.add_field(name="Next Goal", value=f"`{next_threshold:,} XP`", inline=True)
+        emb.set_footer(text=f"Nebula • Leveling System • {tier_name} TIER")
     else:
-        ar_line, en_line = random.choice(_XP_LEVELUP_VARIATIONS)
-        content = f"🎉 تهانينا {member.mention}!\nCongratulations on leveling up!"
-        emb = discord.Embed(
-            title=f"🎉 Level {new_level} Unlocked!",
-            description=(
-                f"{ar_line.format(new_level=new_level)}\n"
-                f"{en_line.format(new_level=new_level)}"
-            ),
-            color=tier_hex,
-            timestamp=datetime.now(timezone.utc),
+        content = (
+            f"🎉 تهانينا {member.mention}!\n"
+            f"Congratulations on reaching Level {new_level}!"
         )
+        emb = discord.Embed(color=tier_hex)
         emb.set_author(name="NEBULA • LEVEL UP")
+        emb.set_footer(text=f"Next Goal: {next_threshold:,} XP")
 
-    emb.add_field(name="Tier", value=f"`{tier_name}`", inline=True)
-    emb.add_field(name="Progress", value=f"`LVL {old_level} → {new_level}`", inline=True)
-    emb.add_field(name="Next Goal", value=f"`{next_threshold:,} XP`", inline=True)
     emb.set_image(url="attachment://levelup.png")
-    emb.set_footer(text=f"Nebula • Leveling System • {tier_name} TIER")
     return content, emb
 
 
