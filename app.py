@@ -3474,7 +3474,23 @@ def _xp_build_levelup_payload(member, old_level: int, new_level: int):
 
     emb.set_image(url="attachment://levelup.png")
     return content, emb
-
+def _xp_render_rank_bytes(avatar_url: str, name: str, level: int, xp: int) -> bytes:
+    with _xp_render_lock:
+        with app.test_request_context(
+            "/rank",
+            query_string={
+                "avatar": avatar_url,
+                "name": name,
+                "level": str(level),
+                "xp": str(xp),
+            },
+        ):
+            resp = rank_card()
+            try:
+                resp.direct_passthrough = False
+                return resp.get_data()
+            finally:
+                resp.close()
 def _run_xp_bot(token: str):
     intents = discord.Intents.default()
     intents.guilds = True
