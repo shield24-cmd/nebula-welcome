@@ -8,3 +8,5 @@ APScheduler
 pytz
 deep-translator
 PyNaCl
+discord.py
+psycopg2-binary
