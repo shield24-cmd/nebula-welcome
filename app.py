@@ -2938,6 +2938,8 @@ XP_PER_MESSAGE = 10
 XP_COOLDOWN_SECONDS = 60
 XP_MIN_CHARS = 5
 XP_RANK_COOLDOWN_SECONDS = 5
+XP_TOP_COOLDOWN_SECONDS = 10
+XP_TOP_LIMIT = 10
 
 XP_EXCLUDED_CHANNEL_KEYWORDS = (
     "security-logs", "security_logs", "security logs",
@@ -2952,6 +2954,7 @@ _xp_render_lock = threading.Lock()
 _xp_db_conn = None
 _xp_cooldowns = {}
 _xp_rank_cooldowns = {}
+_xp_top_cooldowns = {}
 _XP_LOCK_FD = None
 _XP_BOT_STARTED = False
 _XP_START_GUARD = threading.Lock()
@@ -3088,6 +3091,85 @@ def _xp_get_user(guild_id: int, user_id: int):
         return row if row else (0, 0, 0, 0)
 
     return _xp_db_run(_op)
+
+def _xp_get_leaderboard(guild_id: int, caller_id: int, limit: int = XP_TOP_LIMIT):
+    def _op(conn):
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                WITH ranked AS (
+                    SELECT
+                        user_id,
+                        xp,
+                        level,
+                        total_xp,
+                        messages,
+                        ROW_NUMBER() OVER (
+                            ORDER BY level DESC, xp DESC, total_xp DESC, updated_at ASC
+                        ) AS rank_pos,
+                        COUNT(*) OVER () AS total_users
+                    FROM user_xp
+                    WHERE guild_id = %s
+                )
+                SELECT user_id, xp, level, total_xp, messages, rank_pos, total_users
+                FROM ranked
+                WHERE rank_pos <= %s OR user_id = %s
+                ORDER BY rank_pos ASC
+                """,
+                (guild_id, limit, caller_id),
+            )
+            rows = cur.fetchall()
+        conn.commit()
+        return rows
+
+    return _xp_db_run(_op)
+
+
+def _xp_build_leaderboard_embed(rows: list, caller_id: int, limit: int = XP_TOP_LIMIT):
+    if not rows:
+        emb = discord.Embed(
+            title="🏆 Top Members",
+            description="No XP data has been recorded yet.",
+            color=0xA78BFA,
+            timestamp=datetime.now(timezone.utc),
+        )
+        emb.set_author(name="NEBULA • LEADERBOARD")
+        emb.set_footer(text="Nebula • Ranked Members: 0")
+        return emb
+
+    total_users = int(rows[0][6])
+    top_rows = [r for r in rows if int(r[5]) <= limit]
+    caller_row = next((r for r in rows if int(r[0]) == caller_id), None)
+
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    lines = []
+    for user_id, xp, level, total_xp, messages, rank_pos, _ in top_rows:
+        pos = int(rank_pos)
+        lvl = int(level)
+        tot = int(total_xp)
+        tier_name, _ = get_tier_info(lvl)
+        prefix = medals.get(pos, f"`#{pos}`")
+        lines.append(
+            f"{prefix} <@{user_id}> — **LVL {lvl}** • `{tot:,} XP` • `{tier_name}`"
+        )
+
+    emb = discord.Embed(
+        title="🏆 Top Members",
+        description="\n".join(lines),
+        color=0xA78BFA,
+        timestamp=datetime.now(timezone.utc),
+    )
+    emb.set_author(name="NEBULA • LEADERBOARD")
+    if caller_row is not None:
+        c_pos = int(caller_row[5])
+        c_lvl = int(caller_row[2])
+        c_tot = int(caller_row[3])
+        emb.set_footer(
+            text=f"Your Rank: #{c_pos} / {total_users} • LVL {c_lvl} • {c_tot:,} Total XP"
+        )
+    else:
+        emb.set_footer(text=f"Nebula • Ranked Members: {total_users}")
+    return emb
 
 
 def _xp_is_channel_excluded(channel) -> bool:
@@ -3226,7 +3308,40 @@ def _run_xp_bot(token: str):
             except Exception as e:
                 print(f"[XP][Rank] Error: {type(e).__name__}: {e}", flush=True)
             return
+        # أمر عرض لوحة الصدارة مباشرة بدون استهلاك رصيد Kite
+if low == "!top" or low.startswith("!top "):
+            now_m = time.monotonic()
+            tp_key = (message.guild.id, message.author.id)
+            if now_m - _xp_top_cooldowns.get(tp_key, -999.0) < XP_TOP_COOLDOWN_SECONDS:
+                return
+            _xp_top_cooldowns[tp_key] = now_m
+            if len(_xp_top_cooldowns) > 1000:
+                cutoff = now_m - XP_TOP_COOLDOWN_SECONDS
+                for k in [k for k, v in _xp_top_cooldowns.items() if v < cutoff]:
+                    _xp_top_cooldowns.pop(k, None)
 
+            limit = XP_TOP_LIMIT
+            parts = content.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                limit = max(1, min(20, int(parts[1])))
+
+            try:
+                if not db_ready["ok"]:
+                    await asyncio.to_thread(_xp_init_db)
+                    db_ready["ok"] = True
+                rows = await asyncio.to_thread(
+                    _xp_get_leaderboard, message.guild.id, message.author.id, limit
+                )
+                embed = _xp_build_leaderboard_embed(rows, message.author.id, limit)
+                await message.channel.send(
+                    embed=embed,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except (discord.Forbidden, discord.HTTPException) as e:
+                print(f"[XP][Top] Send failed: {type(e).__name__}: {e}", flush=True)
+            except Exception as e:
+                print(f"[XP][Top] Error: {type(e).__name__}: {e}", flush=True)
+            return
         # تجاهل بقية الأوامر النصية والقنوات المستثناة والرسائل القصيرة
         if content.startswith("!"):
             return
