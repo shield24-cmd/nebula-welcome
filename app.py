@@ -4108,45 +4108,56 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         if not api_key:
             return "❌ مفتاح `GEMINI_API_KEY` غير مضاف في إعدادات Render بعد."
 
-        # جلب الموديلات المتاحة تلقائياً على مفتاحك (نفس طريقة قناة الفضاء)
         models_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
         with urllib.request.urlopen(models_url, timeout=15) as m_resp:
             models_data = json.loads(m_resp.read().decode("utf-8")).get("models", [])
 
         skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
-        model_name = None
+        model_names = []
         for m in models_data:
             if "generateContent" in m.get("supportedGenerationMethods", []):
                 name = m.get("name", "")
                 if not any(w in name.lower() for w in skip_words):
-                    model_name = name
                     if "flash" in name.lower():
-                        break  # الأفضل والأسرع للاستجابة
+                        model_names.insert(0, name)
+                    else:
+                        model_names.append(name)
 
-        if not model_name:
+        if not model_names:
             return "❌ لم يتم العثور على موديل نصي متاح على هذا المفتاح."
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={api_key}"
         payload = {
             "system_instruction": {"parts": [{"text": _AI_SYSTEM_PROMPT}]},
             "contents": [{"parts": [{"text": question}]}],
             "generationConfig": {"temperature": 0.7, "maxOutputTokens": 900},
         }
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=data,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        candidates = body.get("candidates") or []
-        if not candidates:
-            return "لم أتمكّن من توليد إجابة لهذا السؤال، جرّب إعادة صياغته."
-        parts = candidates[0].get("content", {}).get("parts") or []
-        text = "".join(p.get("text", "") for p in parts).strip()
-        return text or "لم يصل نص في الإجابة، جرّب مرة أخرى."
+
+        last_err = None
+        for model_name in model_names[:5]:
+            url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={api_key}"
+            req = urllib.request.Request(
+                url,
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                candidates = body.get("candidates") or []
+                if not candidates:
+                    continue
+                parts = candidates[0].get("content", {}).get("parts") or []
+                text = "".join(p.get("text", "") for p in parts).strip()
+                if text:
+                    return text
+            except Exception as e:
+                last_err = e
+                print(f"[AI] Model {model_name} failed: {type(e).__name__}: {e}", flush=True)
+                continue
+
+        raise last_err if last_err else RuntimeError("No response from available models.")
     
     _HELP_TEXT = """📜 **قائمة أوامر بوت Nebula**
 
