@@ -4091,7 +4091,30 @@ def _run_xp_bot(token: str, enable_members: bool = True):
     @client.event
     async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
         await asyncio.to_thread(_log_audit_entry_sync, entry)
+    _LINK_GUIDE_TEXT = """🌌 **مرحباً بك في دليل قنوات Nebula!**
 
+🏠 **البداية والمعلومات (`START HERE`)**
+* 👋 **WELCOME:** استقبال الأعضاء الجدد.
+* 📜 **RULES:** قوانين وأنظمة السيرفر.
+* 📢 **ANNOUNCEMENTS:** آخر التحديثات والإعلانات المهمة.
+* 🎨 **COLOURS:** اختيار لون الاسم الخاص بك.
+
+🔭 **المرصد والمعرفة (`OBSERVATORY`)**
+* 🪐 **SPACE:** الفضاء، الفيزياء، والاكتشافات العلمية.
+* 🧠 **PHILOSOPHY:** نقاشات، تأملات، واقتباسات فلسفية.
+
+👥 **المجتمع والترفيه (`COMMUNITY`)**
+* 💭 **CHAT:** الدردشة العامة والتعارف.
+* 🎵 **MUSIC:** أوامر وتشغيل الموسيقى.
+* 😂 **MEDIA:** مشاركة الصور، المقاطع، والميمز.
+* 👾 **GAMING:** نقاشات الألعاب واللعب المشترك.
+* 🔊 **LOUNGE:** غرفة صوتية عامة للاستراحة والسوالف.
+
+🎤 **القنوات الصوتية (`VOICE CHAT`)**
+* 🔊 **VOICE ALPHA:** غرفة صوتية عامة.
+* 🔊 **VOICE BETA:** غرفة صوتية عامة.
+* 🎧 **MUSIC ROOM:** غرفة صوتية مخصّصة للاستماع للموسيقى."""
+    
     @client.event
     async def on_message(message: discord.Message):
         if message.guild is None or message.author.bot or message.webhook_id is not None:
@@ -4099,7 +4122,19 @@ def _run_xp_bot(token: str, enable_members: bool = True):
 
         content = (message.content or "").strip()
         low = content.lower()
-
+        if low == "!link":
+            await message.channel.send(_LINK_GUIDE_TEXT)
+            return
+        if low == "!clean":
+            if not message.author.guild_permissions.manage_messages:
+                await message.channel.send("❌ ليس لديك صلاحية تنظيف الرسائل.", delete_after=5)
+                return
+            try:
+                await message.channel.purge(limit=100)
+                await message.channel.send("🧹 تم تنظيف الدردشة", delete_after=5)
+            except Exception as e:
+                print(f"[Clean] Error: {type(e).__name__}: {e}", flush=True)
+            return
         # أمر عرض بطاقة المستوى مباشرة بدون استهلاك رصيد Kite
         if low == "!rank" or low.startswith("!rank "):
             now_m = time.monotonic()
