@@ -3982,7 +3982,6 @@ def _run_xp_bot(token: str, enable_members: bool = True):
     client = discord.Client(intents=intents)
     db_ready = {"ok": False}
 
-    @client.event
     _AUTO_KICK_ROLE_ID = 1582126594947022971
     _AUTO_KICK_LOG_CH_ID = 1582174106961580043
     _AUTO_KICK_AFTER_SEC = 86400
