@@ -4106,28 +4106,36 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         "استخدم فقرات قصيرة ومرتبة أو نقاطاً بسيطة بدون تكرار النقطتين داخل نفس السطر."
     )
 
+    _CACHED_MODELS = []
+    _LAST_GOOD_MODEL = None
+
     def _ask_gemini_sync(question: str) -> str:
+        nonlocal _CACHED_MODELS, _LAST_GOOD_MODEL
         api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
         if not api_key:
             return "❌ مفتاح `GEMINI_API_KEY` غير مضاف في إعدادات Render بعد."
 
-        models_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
-        with urllib.request.urlopen(models_url, timeout=15) as m_resp:
-            models_data = json.loads(m_resp.read().decode("utf-8")).get("models", [])
+        if not _CACHED_MODELS:
+            models_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+            with urllib.request.urlopen(models_url, timeout=10) as m_resp:
+                models_data = json.loads(m_resp.read().decode("utf-8")).get("models", [])
+            skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe", "omni")
+            for m in models_data:
+                if "generateContent" in m.get("supportedGenerationMethods", []):
+                    name = m.get("name", "")
+                    if not any(w in name.lower() for w in skip_words):
+                        if "flash" in name.lower():
+                            _CACHED_MODELS.insert(0, name)
+                        else:
+                            _CACHED_MODELS.append(name)
 
-        skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
-        model_names = []
-        for m in models_data:
-            if "generateContent" in m.get("supportedGenerationMethods", []):
-                name = m.get("name", "")
-                if not any(w in name.lower() for w in skip_words):
-                    if "flash" in name.lower():
-                        model_names.insert(0, name)
-                    else:
-                        model_names.append(name)
-
-        if not model_names:
+        if not _CACHED_MODELS:
             return "❌ لم يتم العثور على موديل نصي متاح على هذا المفتاح."
+
+        try_order = list(_CACHED_MODELS[:12])
+        if _LAST_GOOD_MODEL in try_order:
+            try_order.remove(_LAST_GOOD_MODEL)
+            try_order.insert(0, _LAST_GOOD_MODEL)
 
         payload = {
             "system_instruction": {"parts": [{"text": _AI_SYSTEM_PROMPT}]},
@@ -4137,7 +4145,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         data = json.dumps(payload).encode("utf-8")
 
         last_err = None
-        for model_name in model_names[:12]:
+        for model_name in try_order:
             url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={api_key}"
             req = urllib.request.Request(
                 url,
@@ -4146,7 +4154,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=12) as resp:
+                with urllib.request.urlopen(req, timeout=8) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 candidates = body.get("candidates") or []
                 if not candidates:
@@ -4154,6 +4162,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
                 parts = candidates[0].get("content", {}).get("parts") or []
                 text = "".join(p.get("text", "") for p in parts).strip()
                 if text:
+                    _LAST_GOOD_MODEL = model_name
                     return text
             except Exception as e:
                 last_err = e
