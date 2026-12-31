@@ -1076,7 +1076,7 @@ def send_nasa_apod():
                 models_resp.raise_for_status()
                 models = models_resp.json().get("models", [])
 
-                skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
+                skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe", "omni")
                 candidates = []
                 for m in models:
                     if "generateContent" in m.get("supportedGenerationMethods", []):
@@ -4134,7 +4134,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         data = json.dumps(payload).encode("utf-8")
 
         last_err = None
-        for model_name in model_names[:5]:
+        for model_name in model_names[:12]:
             url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={api_key}"
             req = urllib.request.Request(
                 url,
@@ -4143,7 +4143,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=25) as resp:
+                with urllib.request.urlopen(req, timeout=12) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 candidates = body.get("candidates") or []
                 if not candidates:
