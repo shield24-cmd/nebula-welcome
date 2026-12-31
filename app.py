@@ -4344,7 +4344,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
 * 🎧 **MUSIC ROOM:** غرفة صوتية مخصّصة للاستماع للموسيقى."""
     @client.event
     async def on_interaction(interaction: discord.Interaction):
-    print(f"[Interaction] type={interaction.type} custom_id={getattr(interaction, 'data', {})} user={interaction.user}", flush=True)
+        print(f"[Interaction] type={interaction.type} custom_id={getattr(interaction, 'data', {})} user={interaction.user}", flush=True)
     @client.event
     async def on_message(message: discord.Message):
         if message.guild is None or message.author.bot or message.webhook_id is not None:
