@@ -2654,6 +2654,14 @@ def logs_event():
             if _log_is_duplicate(f"voice:{action}:{user_id}:{b_ch}:{a_ch}", 3):
                 return jsonify({"ok": True, "status": "skipped", "reason": "duplicate_voice"})
 
+        if action_name in ("channel_create", "channel_delete") and any(
+            k in (reason or "").lower() for k in (
+                "ticket opened by",
+                "ticket closed by",
+                "auto-created for nebula tickets",
+            )
+        ):
+            return
         desc_lines = [f"**Member:** {mention}"]
         username = _log_clean_str(data.get("username"))
         if username:
