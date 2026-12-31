@@ -4092,12 +4092,53 @@ def _run_xp_bot(token: str, enable_members: bool = True):
     async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
         await asyncio.to_thread(_log_audit_entry_sync, entry)
 
+    import json
+    import urllib.request
+
+    _AI_SYSTEM_PROMPT = (
+        "أنت مساعد سيرفر Nebula على ديسكورد، مجتمع يهتم بالفضاء، الفيزياء، الفلسفة، والنقاشات الهادفة. "
+        "أسلوبك: هادئ، متزن، مباشر وواضح. "
+        "ابدأ دائماً بإجابة مختصرة وواضحة تفي بالغرض. "
+        "وإذا كان السؤال علمياً أو فلسفياً أو مفتوحاً أو طلب العضو تفصيلاً، قدّم تحليلاً عميقاً ومرتباً دون حشو أو إطالة مملة. "
+        "أجب بنفس لغة السائل."
+    )
+
+    def _ask_gemini_sync(question: str) -> str:
+        api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        if not api_key:
+            return "❌ مفتاح `GEMINI_API_KEY` غير مضاف في إعدادات Render بعد."
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"gemini-2.0-flash:generateContent?key={api_key}"
+        )
+        payload = {
+            "system_instruction": {"parts": [{"text": _AI_SYSTEM_PROMPT}]},
+            "contents": [{"parts": [{"text": question}]}],
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 900},
+        }
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        candidates = body.get("candidates") or []
+        if not candidates:
+            return "لم أتمكّن من توليد إجابة لهذا السؤال، جرّب إعادة صياغته."
+        parts = candidates[0].get("content", {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts).strip()
+        return text or "لم يصل نص في الإجابة، جرّب مرة أخرى."
+    
     _HELP_TEXT = """📜 **قائمة أوامر بوت Nebula**
 
 * **`!help`** — عرض هذه القائمة.
 * **`!link`** — عرض دليل قنوات ومحتوى السيرفر.
 * **`!rank`** — عرض بطاقة المستوى والـ XP الخاصة بك.
 * **`!clean`** — تنظيف آخر 100 رسالة في القناة *(للمشرفين فقط — صلاحية إدارة الرسائل)*."""
+    * **`!ask [سؤالك]`** — سؤال مساعد Nebula الذكي في أي موضوع أو نقاش.
     
     _LINK_GUIDE_TEXT = """🌌 **مرحباً بك في دليل قنوات Nebula!**
 
@@ -4132,6 +4173,25 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         low = content.lower()
         if low in ("!help", "!commands"):
             await message.channel.send(_HELP_TEXT)
+            return
+        if low == "!ask" or low.startswith("!ask "):
+            question = content[4:].strip()
+            if not question:
+                await message.channel.send("اكتب سؤالك بعد الأمر، مثال: `!ask لماذا نرى وجهاً واحداً للقمر؟`")
+                return
+            async with message.channel.typing():
+                try:
+                    answer = await asyncio.to_thread(_ask_gemini_sync, question)
+                except Exception as e:
+                    print(f"[AI] Error: {type(e).__name__}: {e}", flush=True)
+                    await message.channel.send("❌ حدث خطأ أثناء التواصل مع المساعد، حاول مرة أخرى بعد لحظة.")
+                    return
+            for i in range(0, len(answer), 1900):
+                chunk = answer[i:i + 1900]
+                if i == 0:
+                    await message.reply(chunk, mention_author=False)
+                else:
+                    await message.channel.send(chunk)
             return
         if low == "!link":
             await message.channel.send(_LINK_GUIDE_TEXT)
