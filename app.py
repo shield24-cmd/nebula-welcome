@@ -4109,7 +4109,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
             return "❌ مفتاح `GEMINI_API_KEY` غير مضاف في إعدادات Render بعد."
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"gemini-2.0-flash:generateContent?key={api_key}"
+            f"gemini-2.5-flash:generateContent?key={api_key}"
         )
         payload = {
             "system_instruction": {"parts": [{"text": _AI_SYSTEM_PROMPT}]},
