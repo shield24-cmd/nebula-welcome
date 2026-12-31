@@ -4030,8 +4030,8 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         if not _auto_kick_started["ok"]:
          _auto_kick_started["ok"] = True
          client.loop.create_task(_auto_kick_loop())
-            client.add_view(_TicketOpenView())
-            client.add_view(_TicketCloseView())
+         client.add_view(_TicketOpenView())
+         client.add_view(_TicketCloseView())
         for g in client.guilds:
             _welcome_update_guild_cache(g.id, g.member_count)
         print(
