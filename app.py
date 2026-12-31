@@ -4217,31 +4217,52 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         )
         async def open_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
             print(f"[Ticket] Button clicked by {interaction.user} ({interaction.user.id})", flush=True)
-            guild = interaction.guild
-            user = interaction.user
-            if guild is None:
-                await interaction.response.send_message("استخدم هذا الزر داخل السيرفر فقط.", ephemeral=True)
-                return
+            try:
+                guild = interaction.guild
+                user = interaction.user
+                if guild is None:
+                    await interaction.response.send_message("استخدم هذا الزر داخل السيرفر فقط.", ephemeral=True)
+                    return
 
-            safe_name = re.sub(r"[^a-z0-9\-]", "", user.name.lower())[:18] or str(user.id)
-            ch_name = f"ticket-{safe_name}"
+                safe_name = re.sub(r"[^a-z0-9\-]", "", user.name.lower())[:18] or str(user.id)
+                ch_name = f"ticket-{safe_name}"
 
-            # منع فتح أكثر من تذكرة لنفس العضو
-            existing = discord.utils.get(guild.text_channels, name=ch_name)
-            if existing is not None:
-                await interaction.response.send_message(
-                    f"لديك تذكرة مفتوحة بالفعل: {existing.mention}",
-                    ephemeral=True,
-                )
-                return
+                existing = discord.utils.get(guild.text_channels, name=ch_name)
+                if existing is not None:
+                    await interaction.response.send_message(
+                        f"لديك تذكرة مفتوحة بالفعل: {existing.mention}",
+                        ephemeral=True,
+                    )
+                    return
 
-            await interaction.response.defer(ephemeral=True)
+                await interaction.response.defer(ephemeral=True)
 
-            # البحث عن تصنيف ACTIVE TICKETS أو إنشاؤه تلقائياً
-            category = discord.utils.get(guild.categories, name=_TICKET_CATEGORY_NAME)
-            if category is None:
-                overwrites_cat = {
+                category = discord.utils.get(guild.categories, name=_TICKET_CATEGORY_NAME)
+                if category is None:
+                    overwrites_cat = {
+                        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                        guild.me: discord.PermissionOverwrite(
+                            view_channel=True,
+                            send_messages=True,
+                            manage_channels=True,
+                            read_message_history=True,
+                        ),
+                    }
+                    category = await guild.create_category(
+                        name=_TICKET_CATEGORY_NAME,
+                        overwrites=overwrites_cat,
+                        reason="Auto-created for Nebula tickets",
+                    )
+
+                overwrites = {
                     guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                    user: discord.PermissionOverwrite(
+                        view_channel=True,
+                        send_messages=True,
+                        read_message_history=True,
+                        attach_files=True,
+                        embed_links=True,
+                    ),
                     guild.me: discord.PermissionOverwrite(
                         view_channel=True,
                         send_messages=True,
@@ -4249,38 +4270,14 @@ def _run_xp_bot(token: str, enable_members: bool = True):
                         read_message_history=True,
                     ),
                 }
-                category = await guild.create_category(
-                    name=_TICKET_CATEGORY_NAME,
-                    overwrites=overwrites_cat,
-                    reason="Auto-created for Nebula tickets",
-                )
+                for role in guild.roles:
+                    if role.permissions.manage_channels or role.permissions.administrator:
+                        overwrites[role] = discord.PermissionOverwrite(
+                            view_channel=True,
+                            send_messages=True,
+                            read_message_history=True,
+                        )
 
-            # صلاحيات قناة التذكرة: العضو + البوت + المشرفون فقط
-            overwrites = {
-                guild.default_role: discord.PermissionOverwrite(view_channel=False),
-                user: discord.PermissionOverwrite(
-                    view_channel=True,
-                    send_messages=True,
-                    read_message_history=True,
-                    attach_files=True,
-                    embed_links=True,
-                ),
-                guild.me: discord.PermissionOverwrite(
-                    view_channel=True,
-                    send_messages=True,
-                    manage_channels=True,
-                    read_message_history=True,
-                ),
-            }
-            for role in guild.roles:
-                if role.permissions.manage_channels or role.permissions.administrator:
-                    overwrites[role] = discord.PermissionOverwrite(
-                        view_channel=True,
-                        send_messages=True,
-                        read_message_history=True,
-                    )
-
-            try:
                 ticket_ch = await guild.create_text_channel(
                     name=ch_name,
                     category=category,
@@ -4288,29 +4285,34 @@ def _run_xp_bot(token: str, enable_members: bool = True):
                     topic=f"Ticket opened by {user} ({user.id})",
                     reason=f"Ticket opened by {user}",
                 )
+
+                welcome_emb = discord.Embed(
+                    title="📩 تذكرة جديدة • Nebula Support",
+                    description=(
+                        f"أهلاً {user.mention}!\n"
+                        "اكتب رسالتك أو طلبك بالتفصيل هنا، وسيتواصل معك أحد المشرفين في أقرب وقت.\n\n"
+                        "عند الانتهاء، يمكنك إغلاق التذكرة من الزر بالأسفل."
+                    ),
+                    color=0xA78BFA,
+                )
+                await ticket_ch.send(content=user.mention, embed=welcome_emb, view=_TicketCloseView())
+                await interaction.followup.send(f"✅ تم فتح تذكرتك بنجاح: {ticket_ch.mention}", ephemeral=True)
+
+                log_emb = {
+                    "title": "📩 Ticket Opened",
+                    "description": f"**Member:** {user.mention} (`{user.id}`)\n**Channel:** {ticket_ch.mention}",
+                    "color": _LOG_COLORS["green"],
+                }
+                await asyncio.to_thread(_log_send_webhook, "server", log_emb)
             except Exception as e:
-                print(f"[Ticket] Create failed: {type(e).__name__}: {e}", flush=True)
-                await interaction.followup.send("❌ تعذّر إنشاء قناة التذكرة، تأكد من صلاحية `Manage Channels` للبوت.", ephemeral=True)
-                return
-
-            welcome_emb = discord.Embed(
-                title="📩 تذكرة جديدة • Nebula Support",
-                description=(
-                    f"أهلاً {user.mention}!\n"
-                    "اكتب رسالتك أو طلبك بالتفصيل هنا، وسيتواصل معك أحد المشرفين في أقرب وقت.\n\n"
-                    "عند الانتهاء، يمكنك إغلاق التذكرة من الزر بالأسفل."
-                ),
-                color=0xA78BFA,
-            )
-            await ticket_ch.send(content=user.mention, embed=welcome_emb, view=_TicketCloseView())
-            await interaction.followup.send(f"✅ تم فتح تذكرتك بنجاح: {ticket_ch.mention}", ephemeral=True)
-
-            log_emb = {
-                "title": "📩 Ticket Opened",
-                "description": f"**Member:** {user.mention} (`{user.id}`)\n**Channel:** {ticket_ch.mention}",
-                "color": _LOG_COLORS["green"],
-            }
-            await asyncio.to_thread(_log_send_webhook, "server", log_emb)
+                print(f"[Ticket] ERROR: {type(e).__name__}: {e}", flush=True)
+                try:
+                    if not interaction.response.is_done():
+                        await interaction.response.send_message(f"❌ خطأ: `{type(e).__name__}`", ephemeral=True)
+                    else:
+                        await interaction.followup.send(f"❌ خطأ: `{type(e).__name__}`", ephemeral=True)
+                except Exception:
+                    pass
     _HELP_TEXT = """📜 **قائمة أوامر بوت Nebula**
 
 * **`!help`** — عرض هذه القائمة.
