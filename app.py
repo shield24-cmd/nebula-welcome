@@ -4054,6 +4054,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
             f"[XP][Bot] Connected as {client.user} (ID: {client.user.id}) | Guilds: {len(client.guilds)}",
             flush=True,
         )
+        await client.change_presence(status=discord.Status.online, activity=discord.CustomActivity(name="Nebula Server"))
         if not _auto_kick_started["ok"]:
          _auto_kick_started["ok"] = True
          client.loop.create_task(_auto_kick_loop())
