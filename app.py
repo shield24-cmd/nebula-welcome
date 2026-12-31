@@ -3970,7 +3970,7 @@ def _log_audit_entry_sync(entry):
         print(f"[Audit/Log] Error: {type(e).__name__}: {e}", flush=True)
         
 def _run_xp_bot(token: str, enable_members: bool = True):
-        intents = discord.Intents.default()
+    intents = discord.Intents.default()
     
     intents.guilds = True
     intents.messages = True
