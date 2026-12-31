@@ -3910,6 +3910,66 @@ def _log_voice_state_sync(
 
 
 def _run_xp_bot(token: str, enable_members: bool = True):
+def _log_audit_entry_sync(entry):
+    try:
+        entry_id = str(getattr(entry, "id", "") or "")
+        if not entry_id or _log_is_duplicate(f"audit:{entry_id}", 15):
+            return
+
+        action_obj = getattr(entry, "action", None)
+        action_name = getattr(action_obj, "name", "") if action_obj is not None else ""
+        action_clean = str(action_name or "").replace("_", " ").title() or "Unknown Action"
+
+        user = getattr(entry, "user", None)
+        target = getattr(entry, "target", None)
+        reason = str(getattr(entry, "reason", None) or "").strip()
+
+        actor_id = str(getattr(user, "id", "") or "") if user is not None else ""
+        actor_disp = user.mention if hasattr(user, "mention") else (actor_id or "Unknown")
+        actor_name = str(getattr(user, "name", "") or "") if user is not None else ""
+
+        target_id = str(getattr(target, "id", "") or "") if target is not None else ""
+        if hasattr(target, "mention"):
+            target_disp = target.mention
+        elif hasattr(target, "name") and target.name:
+            target_disp = f"**{target.name}**" + (f" (`{target_id}`)" if target_id else "")
+        elif target_id:
+            target_disp = f"`{target_id}`"
+        else:
+            target_disp = "N/A"
+
+        security_keywords = ("ban", "kick", "unban", "prune", "bot_add", "member_role_update", "overwrite")
+        is_security = any(k in action_name.lower() for k in security_keywords)
+        channel_kind = "security" if is_security else "server"
+
+        if "delete" in action_name.lower() or "ban" in action_name.lower() or "kick" in action_name.lower():
+            color = _LOG_COLORS["red"]
+        elif "create" in action_name.lower() or "unban" in action_name.lower():
+            color = _LOG_COLORS["green"]
+        else:
+            color = _LOG_COLORS["blue"]
+
+        desc_lines = [
+            f"**Action:** `{action_clean}`",
+            f"**By:** {actor_disp}" + (f" (`{actor_name}`)" if actor_name else ""),
+            f"**Target:** {target_disp}",
+        ]
+        if reason:
+            desc_lines.append(f"**Reason:** {reason}")
+
+        emb = {
+            "title": "🛡️ Audit Log" if is_security else "📋 Server Audit Log",
+            "description": "\n".join(desc_lines),
+            "color": color,
+        }
+        if user is not None:
+            _log_apply_thumb(emb, _xp_get_avatar_url(user))
+
+        s_ok, msg, code = _log_send_webhook(channel_kind, emb)
+        print(f"[Audit/Log] {action_name} ({entry_id}): ok={s_ok} status={msg} code={code}", flush=True)
+    except Exception as e:
+        print(f"[Audit/Log] Error: {type(e).__name__}: {e}", flush=True)
+    
     intents = discord.Intents.default()
     
     intents.guilds = True
@@ -3917,6 +3977,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
     intents.message_content = True
     intents.members = enable_members
     intents.voice_states = True
+    intents.moderation = True
 
     client = discord.Client(intents=intents)
     db_ready = {"ok": False}
@@ -3985,7 +4046,13 @@ def _run_xp_bot(token: str, enable_members: bool = True):
             bool(after.mute),
             bool(before.deaf),
             bool(after.deaf),
-        )    
+        )
+
+    @client.event
+    async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
+        await asyncio.to_thread(_log_audit_entry_sync, entry)
+
+    @client.event
     async def on_message(message: discord.Message):
         if message.guild is None or message.author.bot or message.webhook_id is not None:
             return
