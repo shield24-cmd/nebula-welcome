@@ -4091,13 +4091,15 @@ def _run_xp_bot(token: str, enable_members: bool = True):
     @client.event
     async def on_audit_log_entry_create(entry: discord.AuditLogEntry):
         await asyncio.to_thread(_log_audit_entry_sync, entry)
-    _LINK_GUIDE_TEXT = """🌌 **مرحباً بك في دليل قنوات Nebula!**
+
     _HELP_TEXT = """📜 **قائمة أوامر بوت Nebula**
 
 * **`!help`** — عرض هذه القائمة.
 * **`!link`** — عرض دليل قنوات ومحتوى السيرفر.
 * **`!rank`** — عرض بطاقة المستوى والـ XP الخاصة بك.
 * **`!clean`** — تنظيف آخر 100 رسالة في القناة *(للمشرفين فقط — صلاحية إدارة الرسائل)*."""
+    
+    _LINK_GUIDE_TEXT = """🌌 **مرحباً بك في دليل قنوات Nebula!**
 
 🏠 **البداية والمعلومات (`START HERE`)**
 * 👋 **WELCOME:** استقبال الأعضاء الجدد.
