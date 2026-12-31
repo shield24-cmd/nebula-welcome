@@ -3983,11 +3983,52 @@ def _run_xp_bot(token: str, enable_members: bool = True):
     db_ready = {"ok": False}
 
     @client.event
+    _AUTO_KICK_ROLE_ID = 1582126594947022971
+    _AUTO_KICK_LOG_CH_ID = 1582174106961580043
+    _AUTO_KICK_AFTER_SEC = 86400
+    _auto_kick_started = {"ok": False}
+
+    async def _auto_kick_loop():
+        await client.wait_until_ready()
+        while not client.is_closed():
+            try:
+                now = discord.utils.utcnow()
+                for guild in client.guilds:
+                    for member in list(guild.members):
+                        if member.bot or not member.joined_at:
+                            continue
+                        if any(r.id == _AUTO_KICK_ROLE_ID for r in member.roles):
+                            continue
+                        age_sec = (now - member.joined_at).total_seconds()
+                        if age_sec < _AUTO_KICK_AFTER_SEC:
+                            continue
+                        try:
+                            await member.kick(reason="Unverified after 24 hours")
+                            print(f"[AutoKick] Kicked {member} ({member.id})", flush=True)
+                            ch = guild.get_channel(_AUTO_KICK_LOG_CH_ID) or client.get_channel(_AUTO_KICK_LOG_CH_ID)
+                            if ch is not None:
+                                emb = discord.Embed(
+                                    title="⏰ Auto-Kick (Unverified)",
+                                    color=0xE74C3C,
+                                    timestamp=now,
+                                )
+                                emb.add_field(name="Member", value=f"{member.mention} (`{member.id}`)", inline=False)
+                                emb.add_field(name="Reason", value="Unverified after 24 hours", inline=False)
+                                await ch.send(embed=emb)
+                        except Exception as ke:
+                            print(f"[AutoKick] Failed {member.id}: {type(ke).__name__}: {ke}", flush=True)
+            except Exception as e:
+                print(f"[AutoKick] Loop error: {type(e).__name__}: {e}", flush=True)
+            await asyncio.sleep(900)
+    @client.event
     async def on_ready():
         print(
             f"[XP][Bot] Connected as {client.user} (ID: {client.user.id}) | Guilds: {len(client.guilds)}",
             flush=True,
         )
+        if not _auto_kick_started["ok"]:
+         _auto_kick_started["ok"] = True
+         client.loop.create_task(_auto_kick_loop())
         for g in client.guilds:
             _welcome_update_guild_cache(g.id, g.member_count)
         print(
