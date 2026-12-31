@@ -3824,8 +3824,7 @@ def _log_member_leave_sync(member):
         print(f"[Welcome/Log] Member leave log for {user_id}: ok={s_ok} status={msg} code={code}", flush=True)
     except Exception as e:
         print(f"[Welcome/Log] Member leave log error: {type(e).__name__}: {e}", flush=True)
-def _run_xp_bot(token: str, enable_members: bool = True):
-
+       
 def _log_voice_state_sync(
     user_id: str,
     mention: str,
@@ -3907,9 +3906,12 @@ def _log_voice_state_sync(
         s_ok, msg, code = _log_send_webhook("server", emb)
         print(f"[Voice/Log] {action or 'state'} for {user_id}: ok={s_ok} status={msg} code={code}", flush=True)
     except Exception as e:
-        print(f"[Voice/Log] Error: {type(e).__name__}: {e}", flush=True)    
-    
+        print(f"[Voice/Log] Error: {type(e).__name__}: {e}", flush=True)
+
+
+def _run_xp_bot(token: str, enable_members: bool = True):
     intents = discord.Intents.default()
+    
     intents.guilds = True
     intents.messages = True
     intents.message_content = True
