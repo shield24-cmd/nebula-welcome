@@ -3825,12 +3825,96 @@ def _log_member_leave_sync(member):
     except Exception as e:
         print(f"[Welcome/Log] Member leave log error: {type(e).__name__}: {e}", flush=True)
 def _run_xp_bot(token: str, enable_members: bool = True):
+
+def _log_voice_state_sync(
+    user_id: str,
+    mention: str,
+    username: str,
+    avatar_url: str,
+    b_ch_id: str,
+    b_ch_name: str,
+    a_ch_id: str,
+    a_ch_name: str,
+    old_count,
+    new_count,
+    b_mute: bool,
+    a_mute: bool,
+    b_deaf: bool,
+    a_deaf: bool,
+):
+    try:
+        if not user_id:
+            return
+
+        if not b_ch_id and a_ch_id:
+            action = "join"
+        elif b_ch_id and not a_ch_id:
+            action = "leave"
+        elif b_ch_id and a_ch_id and b_ch_id != a_ch_id:
+            action = "move"
+        else:
+            action = ""
+
+        if action in ("join", "leave", "move"):
+            if _log_is_duplicate(f"voice:{action}:{user_id}:{b_ch_id}:{a_ch_id}", 3):
+                return
+
+        b_ch_disp = f"<#{b_ch_id}>" if b_ch_id else (b_ch_name or "Voice Channel")
+        a_ch_disp = f"<#{a_ch_id}>" if a_ch_id else (a_ch_name or "Voice Channel")
+
+        desc_lines = [f"**Member:** {mention}"]
+        if username:
+            desc_lines.append(f"**Username:** `{username}`")
+        fields = []
+
+        if action == "join":
+            title, color = "🔊 Voice Joined", _LOG_COLORS["green"]
+            desc_lines.append(f"**Channel:** {a_ch_disp}")
+            if new_count is not None:
+                fields.append({"name": "Members in Channel", "value": f"`{new_count}`", "inline": True})
+        elif action == "leave":
+            title, color = "🚪 Voice Left", _LOG_COLORS["slate"]
+            desc_lines.append(f"**Channel:** {b_ch_disp}")
+            if old_count is not None:
+                fields.append({"name": "Remaining Members", "value": f"`{old_count}`", "inline": True})
+        elif action == "move":
+            title, color = "🔀 Voice Switched", _LOG_COLORS["purple"]
+            desc_lines.append(f"**From:** {b_ch_disp}")
+            desc_lines.append(f"**To:** {a_ch_disp}")
+            if old_count is not None:
+                fields.append({"name": "Previous Channel", "value": f"`{old_count}`", "inline": True})
+            if new_count is not None:
+                fields.append({"name": "New Channel", "value": f"`{new_count}`", "inline": True})
+        elif b_mute != a_mute:
+            if _log_is_duplicate(f"voice:mute:{user_id}:{int(a_mute)}", 3):
+                return
+            title = "🔇 Server Mute" if a_mute else "🎙️ Server Unmute"
+            color = _LOG_COLORS["red"] if a_mute else _LOG_COLORS["blue"]
+            desc_lines.append(f"**Channel:** {a_ch_disp if a_ch_id else 'Voice Channel'}")
+        elif b_deaf != a_deaf:
+            if _log_is_duplicate(f"voice:deaf:{user_id}:{int(a_deaf)}", 3):
+                return
+            title = "🔕 Server Deafen" if a_deaf else "🎧 Server Undeafen"
+            color = _LOG_COLORS["red"] if a_deaf else _LOG_COLORS["blue"]
+            desc_lines.append(f"**Channel:** {a_ch_disp if a_ch_id else 'Voice Channel'}")
+        else:
+            return
+
+        emb = {"title": title, "description": "\n".join(desc_lines), "color": color}
+        if fields:
+            emb["fields"] = fields
+        _log_apply_thumb(emb, avatar_url)
+        s_ok, msg, code = _log_send_webhook("server", emb)
+        print(f"[Voice/Log] {action or 'state'} for {user_id}: ok={s_ok} status={msg} code={code}", flush=True)
+    except Exception as e:
+        print(f"[Voice/Log] Error: {type(e).__name__}: {e}", flush=True)    
     
     intents = discord.Intents.default()
     intents.guilds = True
     intents.messages = True
     intents.message_content = True
     intents.members = enable_members
+    intents.voice_states = True
 
     client = discord.Client(intents=intents)
     db_ready = {"ok": False}
@@ -3870,6 +3954,38 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         _welcome_update_guild_cache(member.guild.id, member.guild.member_count)
 
     @client.event
+
+@client.event
+    async def on_voice_state_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
+        if member.guild is None:
+            return
+        b_ch = before.channel
+        a_ch = after.channel
+        b_ch_id = str(b_ch.id) if b_ch is not None else ""
+        a_ch_id = str(a_ch.id) if a_ch is not None else ""
+        b_ch_name = str(getattr(b_ch, "name", "") or "") if b_ch is not None else ""
+        a_ch_name = str(getattr(a_ch, "name", "") or "") if a_ch is not None else ""
+        old_count = len(b_ch.members) if b_ch is not None else None
+        new_count = len(a_ch.members) if a_ch is not None else None
+        username = str(getattr(member, "name", "") or "")
+        avatar_url = _xp_get_avatar_url(member)
+        await asyncio.to_thread(
+            _log_voice_state_sync,
+            str(member.id),
+            member.mention,
+            username,
+            avatar_url,
+            b_ch_id,
+            b_ch_name,
+            a_ch_id,
+            a_ch_name,
+            old_count,
+            new_count,
+            bool(before.mute),
+            bool(after.mute),
+            bool(before.deaf),
+            bool(after.deaf),
+        )    
     async def on_message(message: discord.Message):
         if message.guild is None or message.author.bot or message.webhook_id is not None:
             return
