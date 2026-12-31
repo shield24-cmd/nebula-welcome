@@ -2736,15 +2736,14 @@ def logs_event():
     executor_raw = _log_clean_str(data.get("executor") or data.get("executor_mention"))
     reason = _log_clean_str(data.get("reason"))
 
-    _reason = str(data.get("reason") or "")
     if action in ("channel_create", "channel_delete") and any(
-        k in _reason for k in (
-            "Ticket opened by",
-            "Ticket closed by",
-            "Auto-created for Nebula tickets",
+        k in (reason or "").lower() for k in (
+            "ticket opened by",
+            "ticket closed by",
+            "auto-created for nebula tickets",
         )
     ):
-        return
+        return jsonify({"ok": True, "status": "ignored_ticket_audit", "channel": "server"}), 200
     channel_kind, title, color_key = _AUDIT_ACTION_META.get(
         action,
         ("server", f"📋 {action.replace('_', ' ').title()}", "purple"),
