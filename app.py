@@ -3956,8 +3956,6 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         _welcome_update_guild_cache(member.guild.id, member.guild.member_count)
 
     @client.event
-
-@client.event
     async def on_voice_state_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
         if member.guild is None:
             return
