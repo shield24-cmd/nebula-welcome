@@ -338,61 +338,6 @@ def _xp_draw_levelup_name(base, pos, text, size, max_width):
     )
 
 
-def _xp_draw_levelup_name(base, pos, text, size, max_width):
-    clean_name = "".join(ch for ch in (text or "") if ord(ch) < 0x10000 and ch.isprintable()).strip()
-    if not clean_name:
-        clean_name = "Member"
-    clean_name = clean_name[:18]
-
-    is_arabic = any(
-        ("\u0600" <= ch <= "\u06ff")
-        or ("\u0750" <= ch <= "\u077f")
-        or ("\u08a0" <= ch <= "\u08ff")
-        for ch in clean_name
-    )
-
-    draw = ImageDraw.Draw(base)
-    cur_size = size if len(clean_name) <= 12 else (size - 3 if len(clean_name) <= 15 else size - 6)
-    cur_size = max(16, cur_size)
-
-    if is_arabic:
-        use_raqm = features.check("raqm")
-        draw_dir = "rtl" if use_raqm else "ltr"
-        display_name = clean_name if use_raqm else format_arabic_text(clean_name)
-        while cur_size >= 16:
-            try:
-                font_name = load_arabic_font(cur_size * _LEVELUP_SCALE)
-            except Exception:
-                font_name = load_font(cur_size * _LEVELUP_SCALE)
-            bbox = draw.textbbox((0, 0), display_name, font=font_name, direction=draw_dir)
-            if (bbox[2] - bbox[0]) <= max_width or cur_size == 16:
-                break
-            cur_size -= 1
-        x, y = pos
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        tx = x - tw // 2 - bbox[0]
-        ty = y - th // 2 - bbox[1]
-        draw.text((tx + 2, ty + 2), display_name, font=font_name, fill=(0, 0, 0, 195), direction=draw_dir)
-        draw.text((tx, ty), display_name, font=font_name, fill=(242, 236, 255, 255), direction=draw_dir)
-        return
-
-    font_name = load_font(cur_size * _LEVELUP_SCALE)
-    while cur_size > 16 and draw.textlength(clean_name, font=font_name) > max_width:
-        cur_size -= 1
-        font_name = load_font(cur_size * _LEVELUP_SCALE)
-
-    draw_luxury_text(
-        base,
-        pos,
-        clean_name,
-        font_name,
-        top_color=(255, 255, 255),
-        bottom_color=(214, 200, 255),
-        glow_color=(158, 102, 255, 130),
-        glow_radius=3 * _LEVELUP_SCALE,
-    )
-
-
 @app.route("/levelup")
 def levelup_card():
     t0 = time.perf_counter()
