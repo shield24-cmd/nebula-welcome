@@ -1089,19 +1089,20 @@ def send_nasa_apod():
 
                 prompt = (
                     "ترجم العنوان والشرح الفلكي التالي إلى العربية الفصحى بدقة وبدون أي مقدمات.\n"
+                    "عند الكتابة بالعربية على ديسكورد: لا تستخدم الفاصل '---' أبداً، ولا تخلط كلمات أو رموز إنجليزية داخل الجملة العربية إلا للضرورة القصوى وضعها في آخر الجملة أو في سطر مستقل، واستخدم فقرات قصيرة ومرتبة.\n"
                     "اجعل العنوان في السطر الأول فقط، ثم سطر فارغ، ثم الشرح:\n\n"
                     f"TITLE: {title}\n\nEXPLANATION: {explanation}"
                 )
 
-                for model_name in candidates[:3]:
+                for model_name in candidates[:12]:
                     try:
                         r = requests.post(
                             f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent",
                             headers=headers,
                             json={"contents": [{"parts": [{"text": prompt}]}]},
-                            timeout=18,
+                            timeout=15,
                         )
-                        if r.status_code in (429, 503):
+                        if r.status_code in (404, 429, 503):
                             print(f"[Warn] {model_name} returned {r.status_code}, trying next...")
                             continue
                         r.raise_for_status()
@@ -1109,7 +1110,8 @@ def send_nasa_apod():
                         parts = full_ar.split("\n", 1)
                         t_ar = parts[0].strip()
                         e_ar = parts[1].strip() if len(parts) > 1 else ""
-                        return t_ar, e_ar
+                        if t_ar or e_ar:
+                            return t_ar, e_ar
                     except Exception as m_err:
                         print(f"[Warn] {model_name} failed: {type(m_err).__name__}: {m_err}")
             except Exception as g_err:
