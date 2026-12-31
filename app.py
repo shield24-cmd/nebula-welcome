@@ -4107,10 +4107,26 @@ def _run_xp_bot(token: str, enable_members: bool = True):
         api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
         if not api_key:
             return "❌ مفتاح `GEMINI_API_KEY` غير مضاف في إعدادات Render بعد."
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"gemini-2.5-flash:generateContent?key={api_key}"
-        )
+
+        # جلب الموديلات المتاحة تلقائياً على مفتاحك (نفس طريقة قناة الفضاء)
+        models_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        with urllib.request.urlopen(models_url, timeout=15) as m_resp:
+            models_data = json.loads(m_resp.read().decode("utf-8")).get("models", [])
+
+        skip_words = ("tts", "image", "audio", "embedding", "live", "aqa", "imagen", "veo", "robotics", "transcribe")
+        model_name = None
+        for m in models_data:
+            if "generateContent" in m.get("supportedGenerationMethods", []):
+                name = m.get("name", "")
+                if not any(w in name.lower() for w in skip_words):
+                    model_name = name
+                    if "flash" in name.lower():
+                        break  # الأفضل والأسرع للاستجابة
+
+        if not model_name:
+            return "❌ لم يتم العثور على موديل نصي متاح على هذا المفتاح."
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={api_key}"
         payload = {
             "system_instruction": {"parts": [{"text": _AI_SYSTEM_PROMPT}]},
             "contents": [{"parts": [{"text": question}]}],
