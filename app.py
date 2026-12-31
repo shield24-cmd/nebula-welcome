@@ -3969,6 +3969,14 @@ def _log_audit_entry_sync(entry):
         else:
             color = _LOG_COLORS["blue"]
 
+        _act = str(action_name or action_clean or "").lower().replace(" ", "_")
+        _rsn = str(reason or "").lower()
+        _tgt = str(target_disp or "").lower()
+        if ("channel_create" in _act or "channel_delete" in _act) and (
+            any(k in _rsn for k in ("ticket opened by", "ticket closed by", "auto-created for nebula tickets"))
+            or "ticket-" in _tgt
+        ):
+            return
         desc_lines = [
             f"**Action:** `{action_clean}`",
             f"**By:** {actor_disp}" + (f" (`{actor_name}`)" if actor_name else ""),
