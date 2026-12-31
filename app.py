@@ -4216,6 +4216,7 @@ def _run_xp_bot(token: str, enable_members: bool = True):
             custom_id="nebula_ticket_open",
         )
         async def open_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+            print(f"[Ticket] Button clicked by {interaction.user} ({interaction.user.id})", flush=True)
             guild = interaction.guild
             user = interaction.user
             if guild is None:
