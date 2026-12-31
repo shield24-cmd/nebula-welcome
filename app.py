@@ -2656,12 +2656,13 @@ def logs_event():
 
         _act = str(action_name or action_clean or "").lower().replace(" ", "_")
         _rsn = str(reason or "").lower()
-        if ("channel_create" in _act or "channel_delete" in _act) and any(
-            k in _rsn for k in (
-                "ticket opened by",
-                "ticket closed by",
-                "auto-created for nebula tickets",
-            )
+        print(f"[Audit/Debug] act={action_name!r} clean={action_clean!r} reason={reason!r} target={target_disp!r}", flush=True)
+        _act = str(action_name or action_clean or "").lower().replace(" ", "_")
+        _rsn = str(reason or "").lower()
+        _tgt = str(target_disp or "").lower()
+        if ("channel_create" in _act or "channel_delete" in _act) and (
+            any(k in _rsn for k in ("ticket opened by", "ticket closed by", "auto-created for nebula tickets"))
+            or "ticket-" in _tgt
         ):
             return
         desc_lines = [f"**Member:** {mention}"]
